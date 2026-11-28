@@ -29,8 +29,9 @@ export default function OverlayApp() {
   const native = isNative();
   const capture = useLiveCapture(native);
   const controls = useOverlay();
-  // The live report is large; the meter itself still refreshes from live_status.
-  const offline = useOffline(native, { minIntervalMs: 500 });
+  // The table's damage and DPS come from this compact report summary, not live_status, so it
+  // follows the user's refresh rate down to the 50 ms settings minimum.
+  const offline = useOffline(native, { minIntervalMs: 50 });
   // Native plays alert sounds and shows popups; the meter only previews what is open or next.
   const alerts = useAlerts(native, { intervalMs: 2000 });
   const nextAlerts = meterAlerts(alerts.dashboard, alerts.now(), NEXT_ALERT_HORIZON_MS);

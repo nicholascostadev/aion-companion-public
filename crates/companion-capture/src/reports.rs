@@ -3,7 +3,15 @@
 use crate::offline::{encounter_log::Tail, ReportKey};
 use companion_core::combat::{Catalogue, CombatLog};
 use serde_json::Value;
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+// Keep time-based values fresh at the fastest supported meter refresh rate.
+const LIVE_REPORT_MAX_AGE: Duration = Duration::from_millis(50);
 
 /// Identify whether the optional boss view has boss/dummy targets to select.
 /// Raw target observations and events stay intact for complete inspection and native logs.
@@ -13,7 +21,7 @@ pub(super) fn has_boss_targets(log: &CombatLog) -> bool {
 
 /// The polling report and the reader's own copy of the log it was rendered from.
 pub(super) struct CachedReport {
-    at: std::time::Instant,
+    at: Instant,
     pub key: ReportKey,
     pub summary: Value,
     value: Option<Value>,
@@ -21,10 +29,13 @@ pub(super) struct CachedReport {
 }
 
 impl CachedReport {
-    /// Whether this report still answers a poll for `key`. Time-based values go
-    /// stale even when nothing was observed.
+    /// Whether this report still answers a poll for `key`. Rolling DPS can change
+    /// mid-fight between hits. Empty and completed fights only change with the key.
     pub fn current(&self, key: &ReportKey) -> bool {
-        self.key == *key && self.at.elapsed().as_millis() < 250
+        self.key == *key
+            && (self.log.events.is_empty()
+                || self.log.end_reason.is_some()
+                || self.at.elapsed() < LIVE_REPORT_MAX_AGE)
     }
     #[cfg(test)]
     pub fn has_full_detail(&self) -> bool {
@@ -65,7 +76,7 @@ impl PollUpdate {
             self.boss_only,
         );
         CachedReport {
-            at: std::time::Instant::now(),
+            at: Instant::now(),
             key: self.key,
             summary,
             value: None,
@@ -130,5 +141,30 @@ impl ReportRequest {
             boss_only,
             visible,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::offline::Offline;
+    use companion_core::combat::CombatEvent;
+
+    #[test]
+    fn clock_only_updates_refresh_active_reports_but_keep_idle_reports_cached() {
+        let mut offline = Offline::default();
+        let mut empty = offline.poll_update(0, None).execute(None);
+        empty.at -= Duration::from_millis(100);
+        assert!(offline.poll(100, Some(&empty)).is_none());
+
+        offline.log.push(CombatEvent::new("damage"));
+        let mut active = offline.poll(100, Some(&empty)).unwrap().execute(Some(empty));
+        active.at -= Duration::from_millis(100);
+        assert!(offline.poll(200, Some(&active)).is_some());
+
+        offline.log.end("kill", 200);
+        let mut ended = offline.poll(200, Some(&active)).unwrap().execute(Some(active));
+        ended.at -= Duration::from_millis(100);
+        assert!(offline.poll(300, Some(&ended)).is_none());
     }
 }
