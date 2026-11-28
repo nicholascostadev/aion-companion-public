@@ -105,7 +105,7 @@ export const SETTINGS_FALLBACK: OfflineSettings = {
   dummy_length_seconds: 0,
   dummy_cooldown_seconds: 5,
   auto_save: true,
-  refresh_ms: 250,
+  refresh_ms: 100,
   opacity: 1,
   scale: 1,
   fade_after_seconds: 30,

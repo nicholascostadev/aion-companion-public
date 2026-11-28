@@ -109,6 +109,25 @@ describe('DPS meter window', () => {
     expect(offline.readOfflineStatus).not.toHaveBeenCalled();
   });
 
+  it("refreshes the table's DPS at the user's refresh rate, down to the 50 ms minimum", async () => {
+    vi.mocked(offline.readOfflineLiveStatus).mockResolvedValue({
+      settings: { ...SETTINGS_FALLBACK, refresh_ms: 50 },
+      report: reportSummary({ end_reason: null }),
+      library_count: 0,
+      trackers: [],
+      alerts: [],
+      catalogue: null,
+      capabilities: {},
+      error: null,
+    });
+    render(<OverlayApp />);
+    await tick();
+    const reads = () => vi.mocked(offline.readOfflineLiveStatus).mock.calls.length;
+    const before = reads();
+    await tick(200);
+    expect(reads() - before).toBeGreaterThanOrEqual(3);
+  });
+
   it('sizes its window to the meter: one line per player under five, natively', async () => {
     const layout = layOutMeter(300);
     onTestFinished(() => layout.restore());

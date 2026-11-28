@@ -331,9 +331,10 @@ change any of them:
   any metadata edit, the end of the encounter, or `touch()` for inputs owned elsewhere
   (entity observations, the catalogue).
 
-Durations are not versioned; the cache's 250 ms freshness limit covers them. Versions
-are unique in the process, so a startup replay needs no version carry-over. Code that
-changes the catalogue must call `replace_catalogue`.
+The report cache refreshes time-based values in active fights after 50 ms, matching
+the fastest meter setting. Empty and completed fights reuse the cache until the report
+key changes. Versions are unique in the process, so a startup replay needs no version
+carry-over. Code that changes the catalogue must call `replace_catalogue`.
 
 The log version, shown end reason and filters make up the report cache key. The cache
 has a short freshness limit for time-based values.
