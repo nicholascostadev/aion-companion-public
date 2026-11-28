@@ -107,7 +107,19 @@ start/stop buttons or stop shortcuts. Default shortcuts are:
 | Ctrl+Shift+F4 | Compact strip         |
 
 In-game action shortcuts respect game focus; visibility and recovery controls
-stay available. Reset encounter clears the current fight without stopping live
+stay available.
+
+The DPS meter and its damage details step aside while a game window is open, such
+as the Esc menu, the inventory or the market, and come back once you are playing
+again. Closing a window opened from the menu keeps them hidden while the menu
+stays up. The top menu stays, and its DPS button, the tray and Show/hide DPS
+bring the meter back over a game window. The companion tells play from menus by
+the game's mouse cursor and never takes a key from the game. Holding Alt to free
+the cursor during play keeps the meter. When the game runs as administrator and
+the companion does not, Windows hides Alt from the companion, so holding Alt
+hides the meter until you release it.
+
+Reset encounter clears the current fight without stopping live
 collection. Reports can be saved while capture continues. The tray provides
 workspace, overlay and quit actions. A composited/windowed game display is needed
 for desktop overlays to appear over it.

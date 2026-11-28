@@ -266,6 +266,21 @@ toggle used by every in-game window, including the meter, menu, trackers, detail
 alert popup, which keep their own lifecycles. `overlay.rs` still owns the focus state
 and calls each window's focus pass in a fixed order.
 
+The meter and its damage details also step aside while the game shows one of its own
+windows (Esc menu, inventory, market and the windows opened from them).
+`focus::GameUiReader` reads this from the system cursor, which AION hides while playing
+and shows over its windows, with `GetCursorInfo`, `MonitorFromWindow`/`MonitorFromPoint`
+and `GetAsyncKeyState` while a game window is in front and the cursor is on its monitor;
+nothing is sent to or opened in the game. Closing a window opened from the menu leaves the
+menu and its cursor up, so the meter returns only once play resumes. A shown cursor counts
+only after the game was seen hiding it for half a second in that process, so login and
+character screens never do. A shown cursor with Alt held is not a game window, and a held
+mouse button keeps the last state. An administrator game hides its keys from a companion
+that is not one too, so there Alt over play reads as a game window and hides the meter
+until Alt is released.
+`focus::MenuSettle` waits 100 ms before the meter follows. The top menu stays; a show
+request over a game window keeps the meter up until play resumes.
+
 `LiveCapture` has distinct locks with these responsibilities:
 
 - `worker`: start/stop ownership and joining the capture thread.
@@ -391,7 +406,8 @@ for the independent Stable/Dev data folders.
 
 Closing a window with X or Alt+F4 hides it while the tray and capture keep running.
 The tray's Workspace action restores the workspace. Tray check marks show the
-requested overlays, not focus-gated visibility; each
+requested overlays, not focus-gated visibility (a meter stepping aside for a game window,
+`focus::Visibility::wanted`, reads as not requested until it is shown again); each
 visibility pass reconciles them, whichever path changed the intent. Explicit Quit from the app or
 tray and update handoff share the save-and-quit transaction. Run it on a blocking
 worker: it joins capture, saves collected results, flushes positions, and then
