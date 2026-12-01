@@ -193,6 +193,7 @@ pub struct Delivery {
     pub category: String,
     pub due_ms: u64,
     pub fired_ms: u64,
+    /// For advance reminders, whole seconds remaining at delivery.
     pub lead_seconds: u64,
     pub phase: String,
     pub sound: String,
@@ -640,8 +641,10 @@ impl Alerts {
             self.detected=Some(servers().into_iter().find(|s|s["id"]==id.to_string()).unwrap_or_else(||json!({"id":id.to_string(),"name":format!("Server {id}"),"region":"unknown"})));
         }
     }
-    pub fn reset_session(&mut self, now: u64) {
-        self.detected = None;
+    pub fn reset_connection(&mut self, now: u64, same_game: bool) {
+        if !same_game {
+            self.detected = None;
+        }
         self.entities.clear();
         self.session = now;
     }
@@ -982,7 +985,6 @@ impl Alerts {
                     for due in self.times(rule, now.saturating_add(lead * 1000)) {
                         let fire = due.saturating_sub(lead * 1000);
                         let occurrence = format!("{}@{due}", rule.id);
-                        let id = format!("{occurrence}:{lead}");
                         // A newly opened in-game list can reveal an upcoming boss
                         // after its lead time has passed. Ring once on that fresh
                         // observation, without replaying old data after sleep/startup.
@@ -996,14 +998,21 @@ impl Alerts {
                                     && now - o.observed_ms <= GRACE
                             });
                         if fire > now
+                            || (*lead > 0 && due <= now)
                             || (!learned_in_window && (now - fire > GRACE || fire <= previous))
-                            || self.saved.claims.contains_key(&id)
                             || self.saved.skipped.contains_key(&occurrence)
+                            || rule.lead_seconds.iter().any(|claimed_lead| {
+                                claimed_lead <= lead
+                                    && self
+                                        .saved
+                                        .claims
+                                        .contains_key(&format!("{occurrence}:{claimed_lead}"))
+                            })
                         {
                             continue;
                         }
                         let d = Delivery {
-                            id,
+                            id: format!("{occurrence}:{lead}"),
                             rule_id: rule.id.clone(),
                             name: rule.name.clone(),
                             category: rule.category.clone(),
@@ -1049,6 +1058,9 @@ impl Alerts {
         let mut deliveries = Vec::new();
         let paused = self.delivery_paused(now);
         for mut d in pending.into_values().take(32) {
+            if d.phase == "before" {
+                d.lead_seconds = d.due_ms.saturating_sub(d.fired_ms).div_ceil(1000);
+            }
             self.saved.claims.insert(d.id.clone(), now);
             if let Some(reason) = paused.filter(|_| d.phase != "recovery") {
                 d.status = reason.into();
@@ -1703,6 +1715,76 @@ mod tests {
         let deliveries = a.tick(now + 300_000);
         assert_eq!(deliveries.len(), 1);
         assert_eq!(deliveries[0].name, "Soul Ruler Kashapa");
+    }
+    #[test]
+    fn dungeon_connection_change_keeps_known_boss_timers_and_reminders() {
+        let due = stamp("2026-10-18T13:00:00Z");
+        let fire = due - 300_000;
+        let entered = fire - 60_000;
+        let mut a = Alerts::default();
+        a.saved.config.enabled = true;
+        a.set_server(Some(2403));
+        for entry in crate::alert_catalogue::entries("latam", "America/Sao_Paulo") {
+            if ["watcher-kaira", "field-2400855"].contains(&entry.id.as_str()) {
+                let mut rule = entry.rule;
+                rule.enabled = true;
+                rule.lead_seconds = vec![300];
+                a.saved.config.rules.push(rule);
+            }
+        }
+        let mut field = CombatEvent::new("field_boss_state");
+        field.skill = 111024;
+        field.zone_id = Some(1110);
+        field.amount = due;
+        a.observe(&[field], &Catalogue::default(), entered - 1_000);
+        assert!(a.tick(entered - 1_000).is_empty());
+
+        a.reset_connection(entered, true);
+        a.set_server(None);
+        a.observe(&[CombatEvent::new("zone")], &Catalogue::default(), entered);
+
+        let status = a.status(entered);
+        assert_eq!(countdown(&status, "field-2400855")["due_ms"], due);
+        assert_eq!(countdown(&status, "watcher-kaira")["clock"], "server");
+        let deliveries = a.tick(fire);
+        assert_eq!(deliveries.len(), 2);
+        assert!(deliveries.iter().all(|d| d.lead_seconds == 300));
+
+        a.reset_connection(fire + 1_000, false);
+        let status = a.status(fire + 1_000);
+        assert!(status["detected_server"].is_null());
+        assert!(countdown(&status, "field-2400855")["due_ms"].is_null());
+    }
+    #[test]
+    fn late_field_boss_reminder_reports_time_left_and_only_fires_once() {
+        let now = stamp("2026-10-20T19:13:00Z");
+        let mut field = CombatEvent::new("field_boss_state");
+        field.skill = 111024;
+        field.zone_id = Some(1110);
+        field.amount = now + 20_000;
+        let catalogue = Catalogue::default();
+        let observations = std::slice::from_ref(&field);
+        for (leads, latest) in [(vec![300, 0], 300), (vec![300, 60, 0], 60)] {
+            let mut a = engine(Schedule::Observed);
+            a.saved.config.rules[0].event_id = Some(111024);
+            a.saved.config.rules[0].lead_seconds = leads;
+            assert!(a.tick(now - 500).is_empty());
+            a.observe(observations, &catalogue, now);
+
+            let deliveries = a.tick(now);
+            assert_eq!(deliveries.len(), 1);
+            assert_eq!(
+                deliveries[0].id,
+                format!("reminder@{}:{latest}", field.amount)
+            );
+            assert_eq!(deliveries[0].lead_seconds, 20);
+            a.observe(observations, &catalogue, now + 500);
+            assert!(a.tick(now + 500).is_empty());
+
+            let deliveries = a.tick(field.amount);
+            assert_eq!(deliveries.len(), 1);
+            assert_eq!(deliveries[0].phase, "start");
+        }
     }
     #[test]
     fn old_observed_countdowns_do_not_backfill_advance_reminders() {

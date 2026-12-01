@@ -263,8 +263,7 @@ fn tcp_table(family: u32) -> Result<Vec<u8>, String> {
     Err("Windows TCP table changed while being read. Retry capture.".into())
 }
 
-fn connections(port: u16) -> Result<HashSet<Flow>, String> {
-    let pids = game_pids()?;
+fn connections(port: u16, pids: &HashSet<u32>) -> Result<HashSet<Flow>, String> {
     let mut flows = HashSet::new();
     if pids.is_empty() {
         return Ok(flows);
@@ -356,6 +355,7 @@ pub(super) fn capture(port: u16, stop: &AtomicBool, shared: &Mutex<Shared>) -> R
     let adapters = adapters(&api)?;
     let mut pipeline = Pipeline::default();
     let mut flows = HashSet::new();
+    let mut pids = HashSet::new();
     let mut refresh = Instant::now() - std::time::Duration::from_secs(3);
     let mut publish_at = Instant::now();
     let mut generation = 0;
@@ -363,9 +363,12 @@ pub(super) fn capture(port: u16, stop: &AtomicBool, shared: &Mutex<Shared>) -> R
     while !stop.load(Ordering::Acquire) {
         super::flush_storage(shared, false)?;
         if refresh.elapsed().as_secs() >= 2 {
-            let next = connections(port)?;
+            let next_pids = game_pids()?;
+            let next = connections(port, &next_pids)?;
+            let flows_changed = next != flows;
+            let same_game = next_pids == pids;
             // Replacing a live BPF can discard buffered packets. Change it only on reconnect.
-            if next != flows {
+            if flows_changed {
                 diagnostics::record(
                     "info",
                     "capture",
@@ -380,25 +383,27 @@ pub(super) fn capture(port: u16, stop: &AtomicBool, shared: &Mutex<Shared>) -> R
                     adapter.filter(&filter)?;
                 }
                 pipeline.retain_flows(&next);
-                if !flows.is_empty() {
-                    let mut state = shared.lock().map_err(|_| "Capture state unavailable")?;
-                    state.archive()?;
-                    let now = state.now();
-                    state.offline.reset_connection(now);
-                    let pets = state.pets.clone();
-                    state.entities = Default::default();
-                    state.clear_odyle();
-                    state.cubes.reset_connection();
-                    state.notify_world_motion();
-                    state.group_trace.records.clear();
-                    pipeline.decoder.entities = Default::default();
-                    pipeline.decoder.odyle = Default::default();
-                    drop(state);
-                    pets.lock()
-                        .map_err(|_| "Pet state unavailable")?
-                        .reset_connection();
-                }
             }
+            // Dungeon transfers can replace all flows while AION2.exe keeps running.
+            if (flows_changed && !flows.is_empty()) || (!same_game && !pids.is_empty()) {
+                let mut state = shared.lock().map_err(|_| "Capture state unavailable")?;
+                state.archive()?;
+                let now = state.now();
+                state.offline.reset_connection(now, same_game);
+                let pets = state.pets.clone();
+                state.entities = Default::default();
+                state.clear_odyle();
+                state.cubes.reset_connection();
+                state.notify_world_motion();
+                state.group_trace.records.clear();
+                pipeline.decoder.entities = Default::default();
+                pipeline.decoder.odyle = Default::default();
+                drop(state);
+                pets.lock()
+                    .map_err(|_| "Pet state unavailable")?
+                    .reset_connection();
+            }
+            pids = next_pids;
             flows = next;
             refresh = Instant::now();
             let mut state = shared.lock().map_err(|_| "Capture state unavailable")?;

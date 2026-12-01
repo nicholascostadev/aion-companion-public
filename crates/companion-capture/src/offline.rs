@@ -1068,13 +1068,12 @@ impl Offline {
             }
         }
     }
-    pub fn reset_connection(&mut self, now: u64) {
+    pub fn reset_connection(&mut self, now: u64, same_game: bool) {
         self.alert_updates
-            .push_back(crate::alerts_api::Update::Reset(
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |d| d.as_millis() as u64),
-            ));
+            .push_back(crate::alerts_api::Update::Reset {
+                now: crate::wall_clock(),
+                same_game,
+            });
         self.finish("connection_change", now);
         self.clear();
         self.warm.clear();
