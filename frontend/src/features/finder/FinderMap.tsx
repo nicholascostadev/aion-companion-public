@@ -10,6 +10,7 @@ import { parseSpotKey, spotKey, WorldMap, type MapPlayer, type SpotLayer } from 
 import { useCubeMarkLabel, useCubeSpotLayer } from '../cubes/CubeMap';
 import { cubeMarks, markKey, SPOT_LAYER, type CubeLayers } from '../cubes/map';
 import { elapsed, type CubeCapture } from '../cubes/model';
+import { useFarmingAreas } from '../gathering/FarmingSpots';
 import { useGatheringSpotLayer } from '../gathering/GatheringMap';
 import { GATHERING_LAYER, NO_SPOTS, spotAt } from '../gathering/map';
 import type { FinderMapState, FinderSelection } from './useFinderMap';
@@ -74,6 +75,7 @@ export function FinderMap({
   const { context, map, visibility, cubeLayers, visible, selection } = state;
   const cubeSpots = useCubeSpotLayer(state.cubeSpots, visibility.cubes && cubeLayers.possible);
   const gatheringSpots = useGatheringSpotLayer(visibility.gathering ? visible : NO_SPOTS);
+  const areas = useFarmingAreas(state.farming);
   const spots = useMemo<readonly SpotLayer[]>(
     () => [...cubeSpots, ...gatheringSpots],
     [cubeSpots, gatheringSpots],
@@ -103,6 +105,8 @@ export function FinderMap({
       map={map}
       marks={marks}
       spots={spots}
+      areas={areas}
+      frameAreas={state.farming?.frame ?? null}
       player={you}
       selected={selectedKey(selection)}
       onSelect={(key) => {

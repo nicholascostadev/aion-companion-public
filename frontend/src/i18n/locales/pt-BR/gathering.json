@@ -95,5 +95,41 @@
     "possible": "Local possível",
     "group": "Vários lugares, aproxime",
     "you": "Sua posição"
+  },
+  "farming": {
+    "show": "Melhores locais",
+    "showTitle": "Veja onde {{name}} se concentra neste mapa e se vale ir a pé ou de asas",
+    "unavailable": "Poucos locais possíveis de {{name}} neste mapa para comparar",
+    "title": "Melhores locais",
+    "close": "Ocultar melhores locais",
+    "all": "Comparar todos",
+    "allTitle": "Mostrar todos os locais sugeridos no mapa",
+    "focusTitle": "Mostrar este local no mapa",
+    "travel": {
+      "foot": "A pé",
+      "wings": "Com asas",
+      "unknown": "A pé ou de asas?"
+    },
+    "why": {
+      "foot": "Pontos em alturas parecidas",
+      "wings": "Grandes desníveis entre os pontos",
+      "unknown": "Faltam alturas de alguns pontos"
+    },
+    "only": {
+      "foot": "Nenhum local denso aqui exige asas.",
+      "wings": "Todo local denso aqui tem grandes desníveis.",
+      "unknown": "Faltam alturas dos pontos aqui, então não dá para estimar se é a pé ou de asas."
+    },
+    "count_one": "{{count, number}} local possível",
+    "count_many": "{{count, number}} locais possíveis",
+    "count_other": "{{count, number}} locais possíveis",
+    "spread": "Desnível de {{height}}",
+    "spreadUnknown": "Desnível desconhecido",
+    "spreadTitle": "Diferença entre o ponto listado mais alto e o mais baixo deste local",
+    "away": "a {{distance}}",
+    "area_one": "{{travel}} · melhor local, {{count, number}} local possível",
+    "area_many": "{{travel}} · melhor local, {{count, number}} locais possíveis",
+    "area_other": "{{travel}} · melhor local, {{count, number}} locais possíveis",
+    "note": "Conta os locais possíveis num raio de {{radius}} do centro de cada local e estima se é a pé ou de asas pelas alturas dos pontos nos dados de mapa do jogo. Penhascos, água e caminhos não são conhecidos."
   }
 }

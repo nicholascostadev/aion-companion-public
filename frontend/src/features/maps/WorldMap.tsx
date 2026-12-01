@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { Button } from '../../components/ui/Button';
 import { cubeArtSrc } from '../../components/ui/GameArt';
-import { Icon } from '../../components/ui/Icon';
+import { Icon, type IconName } from '../../components/ui/Icon';
 import { useFormat, useTranslation } from '../../i18n/provider';
 import { cn } from '../../lib/cn';
 import { MapArt, MapGraticule } from '../pets/MapArt';
@@ -117,6 +117,33 @@ export interface SpotLayer {
   clusterPx?: number;
 }
 
+/**
+ * A round stretch of ground to look at (a suggested farming spot): drawn over the art and
+ * under every place and mark, never pressed, so the map pans, zooms and selects through it.
+ * A strong area is a solid gold ring on a soft wash; the others are dashed and faint.
+ */
+export interface MapArea {
+  key: string;
+  x: number;
+  y: number;
+  /** World centimetres. */
+  radius: number;
+  /** Accessible name of the area. */
+  label: string;
+  /** The Lucide glyph on its tab (how you get around in it). */
+  icon: IconName;
+  strong: boolean;
+}
+
+/**
+ * Areas to bring into view: each new `nonce` frames them. A view that follows you stays on
+ * them only while this request is passed, then goes back to you.
+ */
+export interface AreaFrame {
+  keys: readonly string[];
+  nonce: number;
+}
+
 /** Glyphs a group tag shows at most, overlapped. */
 export const GROUP_GLYPHS = 2;
 
@@ -165,6 +192,9 @@ export function parseSpotKey(key: string | null): { layer: string; index: number
 }
 
 const NO_SPOTS: readonly SpotLayer[] = [];
+const NO_AREAS: readonly MapArea[] = [];
+/** Room around a framed area, as a fraction of its radius. */
+const AREA_PAD = 1.4;
 
 /** Frame assumed before the first measurement (and in tests). */
 const FALLBACK: Frame = { width: 640, height: 400 };
@@ -227,12 +257,16 @@ function useFrameSize(element: HTMLElement | null) {
  *
  * `follow` keeps the view on you at all times (an in-game minimap): it never pans, the wheel
  * and a selection never move it, and only the zoom controls are offered: they (and opening a
- * group of places) zoom about you.
+ * group of places) zoom about you. The one exception is an explicit `frameAreas` request: it
+ * frames those areas, offering Follow to go back, until the request is gone (null or another
+ * map); then the view is back on you at the zoom it had.
  */
 export function WorldMap({
   map,
   marks,
   spots = NO_SPOTS,
+  areas = NO_AREAS,
+  frameAreas = null,
   player,
   selected = null,
   onSelect,
@@ -249,6 +283,10 @@ export function WorldMap({
   marks: readonly MapMark[];
   /** Fixed places drawn under the marks; keep the array stable between renders. */
   spots?: readonly SpotLayer[];
+  /** Ground to look at, under every place and mark (see `MapArea`). */
+  areas?: readonly MapArea[] | undefined;
+  /** Areas to bring into view once per `nonce` (see `AreaFrame`). */
+  frameAreas?: AreaFrame | null;
   /** You on this map (see `MapPlayer`); null draws none. */
   player: MapPlayer | null;
   selected?: string | null;
@@ -275,13 +313,35 @@ export function WorldMap({
   const art = useMapArtDelivery(map.art, drawArt);
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const size = useFrameSize(frame);
-  const [state, setState] = useState<{ map: string; camera: Camera }>({
-    map: map.id,
-    camera: FOLLOW,
-  });
-  const camera =
-    state.map === map.id && (!follow || state.camera.mode === 'follow') ? state.camera : FOLLOW;
-  const setCamera = (next: Camera) => setState({ map: map.id, camera: next });
+  const [state, setState] = useState<{
+    map: string;
+    camera: Camera;
+    /** The `frameAreas` nonce that framed `camera`; null when none did. */
+    framed: number | null;
+    /** The followed view to go back to once that frame is gone. */
+    resume: Camera;
+  }>({ map: map.id, camera: FOLLOW, framed: null, resume: FOLLOW });
+  // A view that follows you is held elsewhere only while the areas it was asked to frame
+  // are still asked for; then it is back on you as it was.
+  const held = state.map === map.id ? state : null;
+  const framing =
+    follow &&
+    held !== null &&
+    held.camera.mode === 'free' &&
+    frameAreas !== null &&
+    held.framed === frameAreas.nonce;
+  const camera = !held
+    ? FOLLOW
+    : !follow || held.camera.mode === 'follow' || framing
+      ? held.camera
+      : held.resume;
+  const setCamera = (next: Camera) =>
+    setState({
+      map: map.id,
+      camera: next,
+      framed: held?.framed ?? null,
+      resume: held?.resume ?? FOLLOW,
+    });
 
   // Current marks frame a followed view; earlier ones never pull it away from you. Spots
   // frame it only with nothing else to show: never around you, never with current marks.
@@ -529,6 +589,42 @@ export function WorldMap({
     }
   }
 
+  // Areas in drawing units, through the projection like your estimate ring.
+  const areasDrawn = areas.map((area) => {
+    const [x, y] = view.project(area.x, area.y);
+    const radius = Math.abs(view.project(area.x + area.radius, area.y)[0] - x);
+    return { area, x, y, radius };
+  });
+  // Each new frame request brings its areas into view. A view following you leaves you for
+  // them only while they are asked for (see `framing`), then goes back to you.
+  const [lastFrame, setLastFrame] = useState<number | null>(null);
+  if (frameAreas && frameAreas.nonce !== lastFrame) {
+    setLastFrame(frameAreas.nonce);
+    const targets = areasDrawn.filter((d) => frameAreas.keys.includes(d.area.key));
+    if (targets.length) {
+      const reach = (d: (typeof targets)[number]) => d.radius * AREA_PAD;
+      const left = Math.min(...targets.map((d) => d.x - reach(d)));
+      const top = Math.min(...targets.map((d) => d.y - reach(d)));
+      const right = Math.max(...targets.map((d) => d.x + reach(d)));
+      const bottom = Math.max(...targets.map((d) => d.y + reach(d)));
+      setState({
+        map: map.id,
+        camera: {
+          mode: 'free',
+          box: zoomBox(
+            { x: left, y: top, width: right - left, height: bottom - top },
+            1,
+            whole,
+            size,
+          ),
+        },
+        framed: frameAreas.nonce,
+        // Framing again from a framed view keeps the followed view it left.
+        resume: camera.mode === 'follow' ? camera : (held?.resume ?? FOLLOW),
+      });
+    }
+  }
+
   const select = (key: string | null) => {
     if (suppress.current) {
       suppress.current = false;
@@ -538,10 +634,11 @@ export function WorldMap({
   };
   /**
    * A group of spots: zoomed in on its places, at least twice as close. A view that follows
-   * you zooms in twice as close about you instead, as its zoom control does.
+   * you zooms in twice as close about you instead, as its zoom control does (unless it is
+   * framing areas: then it is not on you).
    */
   const open = (entry: SpotEntry) => {
-    if (follow) {
+    if (follow && !framing) {
       if (!closest) zoom(ZOOM_STEP);
       return;
     }
@@ -638,7 +735,7 @@ export function WorldMap({
   });
   const hitAttr = hit ? { 'data-hit': '' } : {};
   const controlSize = compact ? 'sm' : 'md';
-  const stacked = size.height >= stackHeight(controlSize, follow ? 2 : 4);
+  const stacked = size.height >= stackHeight(controlSize, follow ? (framing ? 3 : 2) : 4);
   const iconSize = compact ? 12 : 14;
   const control = 'bg-veil backdrop-blur-sm';
 
@@ -678,6 +775,58 @@ export function WorldMap({
           ) : (
             <MapGraticule whole={whole} unit={unit} fine={whole.width / box.width >= 3} />
           ))}
+        {areasDrawn.length > 0 && (
+          <g className="pointer-events-none" data-areas>
+            {/* The strong area above the faint ones. */}
+            {[...areasDrawn]
+              .sort((a, b) => Number(a.area.strong) - Number(b.area.strong))
+              .map(({ area, x, y, radius }) => {
+                // Never smaller than a few marks across, so it still reads zoomed out.
+                const shown = Math.max(radius, r * 2.6);
+                return (
+                  <g
+                    key={area.key}
+                    data-area={area.key}
+                    data-strong={area.strong || undefined}
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG group has no HTML equivalent
+                    role="img"
+                    aria-label={area.label}
+                    className={cn(!area.strong && 'opacity-70')}
+                    transform={`translate(${x} ${y})`}
+                  >
+                    <circle
+                      r={shown}
+                      className={cn(
+                        'stroke-ink-inverse/70',
+                        area.strong ? 'fill-accent-soft' : 'fill-none',
+                      )}
+                      strokeWidth={4 * unit}
+                    />
+                    <circle
+                      r={shown}
+                      className="fill-none stroke-accent"
+                      strokeWidth={(area.strong ? 2.2 : 1.6) * unit}
+                      strokeDasharray={area.strong ? undefined : `${5 * unit} ${4 * unit}`}
+                    />
+                    {/* Its tab on top of the ring: how you get around in it. */}
+                    <g transform={`translate(0 ${-shown}) scale(${unit * (compact ? 0.85 : 1)})`}>
+                      <circle
+                        r={9.5}
+                        className={cn(
+                          'stroke-accent',
+                          area.strong ? 'fill-accent-ink' : 'fill-ink-inverse',
+                        )}
+                        strokeWidth={1.6}
+                      />
+                      <g transform="translate(-6 -6)" className="text-accent">
+                        <Icon name={area.icon} size={12} strokeWidth={2.2} />
+                      </g>
+                    </g>
+                  </g>
+                );
+              })}
+          </g>
+        )}
         <g
           // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- SVG has no fieldset element
           role="group"
@@ -907,33 +1056,34 @@ export function WorldMap({
         >
           <Icon name="zoomOut" size={iconSize} />
         </Button>
-        {/* A view that always follows you has nowhere else to go. */}
+        {/* A view that always follows you has nowhere else to go, except back to you from
+            areas it was asked to frame. */}
+        {(!follow || framing) && (
+          <Button
+            {...hitAttr}
+            iconOnly
+            size={controlSize}
+            className={control}
+            aria-label={player ? t(($) => $.map.follow) : t(($) => $.map.fit)}
+            title={player ? t(($) => $.map.followTitle) : t(($) => $.map.fitTitle)}
+            aria-pressed={camera.mode === 'follow' && camera.zoom === 1}
+            onClick={() => setCamera(follow ? (held?.resume ?? FOLLOW) : FOLLOW)}
+          >
+            <Icon name={player ? 'locate' : 'crosshair'} size={iconSize} />
+          </Button>
+        )}
         {!follow && (
-          <>
-            <Button
-              {...hitAttr}
-              iconOnly
-              size={controlSize}
-              className={control}
-              aria-label={player ? t(($) => $.map.follow) : t(($) => $.map.fit)}
-              title={player ? t(($) => $.map.followTitle) : t(($) => $.map.fitTitle)}
-              aria-pressed={camera.mode === 'follow' && camera.zoom === 1}
-              onClick={() => setCamera(FOLLOW)}
-            >
-              <Icon name={player ? 'locate' : 'crosshair'} size={iconSize} />
-            </Button>
-            <Button
-              {...hitAttr}
-              iconOnly
-              size={controlSize}
-              className={control}
-              aria-label={t(($) => $.map.whole)}
-              title={t(($) => $.map.wholeTitle)}
-              onClick={() => setCamera({ mode: 'free', box: zoomBox(whole, 1, whole, size) })}
-            >
-              <Icon name="fit" size={iconSize} />
-            </Button>
-          </>
+          <Button
+            {...hitAttr}
+            iconOnly
+            size={controlSize}
+            className={control}
+            aria-label={t(($) => $.map.whole)}
+            title={t(($) => $.map.wholeTitle)}
+            onClick={() => setCamera({ mode: 'free', box: zoomBox(whole, 1, whole, size) })}
+          >
+            <Icon name="fit" size={iconSize} />
+          </Button>
         )}
       </div>
     </div>

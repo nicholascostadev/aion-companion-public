@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { hiddenResourceKeys, type FinderPreferencesControl } from '../../lib/finderPreferences';
 import type { CubeObservation, CubesStatus } from '../../types/cubes';
 import { ALTGARD } from '../maps/atlas';
@@ -14,6 +14,7 @@ import type { Place } from '../maps/spots';
 import { toneOf, type CubeLayer, type CubeLayers } from '../cubes/map';
 import { cubeSpots } from '../cubes/spawns';
 import { layerIndex, shownSpots, spotAt, type Hidden, type SpotRef } from '../gathering/map';
+import { farmingSpots, type FarmingSpot } from '../gathering/farming';
 import { gatheringSpots, type GatheringResource } from '../gathering/spawns';
 import { FINDER_MAPS, NO_FINDERS, type FinderLayer, type FinderVisibility } from './layers';
 
@@ -37,6 +38,27 @@ export type FinderSelection =
     };
 
 const NO_CUBES: CubeLayers = { nearby: false, earlier: false, possible: false };
+const NO_FARMING: readonly FarmingSpot[] = [];
+
+export type FarmingTravel = FarmingSpot['travel'];
+
+/** The best farming spots asked for: of one resource on one map, by identity. */
+type Farm = {
+  map: string;
+  key: string;
+  /** The spot looked at; null compares them all. */
+  focus: FarmingTravel | null;
+  /** A new one brings the spots looked at into view (see `AreaFrame`). */
+  nonce: number;
+};
+
+/** The best farming spots shown: the resource, its spots and the one looked at. */
+export interface FinderFarming {
+  resource: GatheringResource;
+  spots: readonly FarmingSpot[];
+  focus: FarmingSpot | null;
+  frame: { keys: readonly FarmingTravel[]; nonce: number };
+}
 
 /**
  * One map for every finder, drawn from the saved Explore choices (`prefs`): the map chosen by
@@ -113,6 +135,26 @@ export function useFinderMap(
   }
   if (pick && !selection) setPick(null);
 
+  // Best farming spots are offered while exactly one resource is shown, and let go once the
+  // map, that resource or the gathering layer changes.
+  const only =
+    visibility.gathering && visible.resources.length === 1 ? visible.resources[0]! : null;
+  const farmable = only ? farmingSpots(only) : NO_FARMING;
+  const [farm, setFarm] = useState<Farm | null>(null);
+  const nonce = useRef(0);
+  let farming: FinderFarming | null = null;
+  if (farm && only && farm.map === map.id && farm.key === only.resource.key && farmable.length)
+    farming = {
+      resource: only.resource,
+      spots: farmable,
+      focus: farmable.find((s) => s.travel === farm.focus) ?? null,
+      frame: {
+        keys: farm.focus ? [farm.focus] : farmable.map((s) => s.travel),
+        nonce: farm.nonce,
+      },
+    };
+  if (farm && !farming) setFarm(null);
+
   return {
     context,
     map,
@@ -152,6 +194,27 @@ export function useFinderMap(
     selectGathering: (ref: SpotRef | null) =>
       setPick(ref && { kind: 'gathering', map: map.id, ref }),
     clearSelection: () => setPick(null),
+    /** The one shown resource, whose best farming spots can be asked for; else null. */
+    farmResource: only?.resource ?? null,
+    /** Its best spots (empty when too few places are listed to compare). */
+    farmable,
+    /** The best farming spots shown; null when not asked for or no longer true. */
+    farming,
+    /**
+     * Shows the shown resource's best spots and brings them into view: `focus` alone, else
+     * all of them. Asking again for the same one brings it back into view.
+     */
+    showFarming: (focus: FarmingTravel | null = null) => {
+      if (!only || !farmable.length) return;
+      nonce.current += 1;
+      setFarm({
+        map: map.id,
+        key: only.resource.key,
+        focus,
+        nonce: nonce.current,
+      });
+    },
+    clearFarming: () => setFarm(null),
     /** Your fresh position on the shown map; null otherwise (see `freshPlayer`). */
     player: freshPlayer(status, context, map),
   };

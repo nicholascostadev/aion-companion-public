@@ -89,5 +89,39 @@
     "possible": "Possible location",
     "group": "Several places, zoom in",
     "you": "Your position"
+  },
+  "farming": {
+    "show": "Best spots",
+    "showTitle": "Find where {{name}} is densest on this map, and whether walking or wings suit it",
+    "unavailable": "Too few possible locations of {{name}} on this map to compare spots",
+    "title": "Best spots",
+    "close": "Hide best spots",
+    "all": "Compare all",
+    "allTitle": "Show every suggested spot on the map",
+    "focusTitle": "Show this spot on the map",
+    "travel": {
+      "foot": "On foot",
+      "wings": "With wings",
+      "unknown": "Walk or fly?"
+    },
+    "why": {
+      "foot": "Nodes sit at similar heights",
+      "wings": "Big height changes between nodes",
+      "unknown": "Some node heights are missing"
+    },
+    "only": {
+      "foot": "No dense spot here needs wings.",
+      "wings": "Every dense spot here has big height changes.",
+      "unknown": "Node heights are missing here, so walking or wings can't be estimated."
+    },
+    "count_one": "{{count, number}} possible location",
+    "count_other": "{{count, number}} possible locations",
+    "spread": "Heights vary by {{height}}",
+    "spreadUnknown": "Height range unknown",
+    "spreadTitle": "Difference between the highest and lowest listed node in this spot",
+    "away": "{{distance}} away",
+    "area_one": "{{travel}} · best spot, {{count, number}} possible location",
+    "area_other": "{{travel}} · best spot, {{count, number}} possible locations",
+    "note": "Counts possible locations within {{radius}} of each spot's centre and estimates walking or wings from node heights in the game's map data. Cliffs, water and paths aren't known."
   }
 }

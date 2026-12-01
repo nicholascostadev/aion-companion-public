@@ -125,6 +125,10 @@ import {
   Database,
   Signpost,
   Languages,
+  Footprints,
+  Feather,
+  Mountain,
+  CircleQuestionMark,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '../../lib/cn';
@@ -261,6 +265,10 @@ const icons = {
   database: Database,
   guide: Signpost,
   language: Languages,
+  walk: Footprints,
+  wings: Feather,
+  elevation: Mountain,
+  question: CircleQuestionMark,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;
