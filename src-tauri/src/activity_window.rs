@@ -186,8 +186,10 @@ fn status(app: &AppHandle, kind: Kind) -> Result<Value, String> {
         .get_webview_window(kind.label())
         .is_some_and(|w| w.is_visible().unwrap_or(false));
     let active = host(app).game_active();
+    let menu = crate::overlay::game_menu(app);
+    // Off while the window steps aside for a game window, so a show brings it back over it.
     windows(app)?.of(kind).with(
-        |s, _| json!({"requested":s.requested(),"visible":visible,"ready":s.ready(),"locked":s.locked(),"game_active":active,"errors":s.errors()}),
+        |s, _| json!({"requested":s.requested_over(menu),"visible":visible,"ready":s.ready(),"locked":s.locked(),"game_active":active,"game_menu":menu.open(),"errors":s.errors()}),
     )
 }
 #[tauri::command]

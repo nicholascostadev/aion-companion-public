@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { dpsRequested } from '../lib/overlayState';
+import { dpsRequested, trackersShown } from '../lib/overlayState';
 import {
   hideDpsOverlay,
   isNative,
@@ -13,6 +13,7 @@ import {
   showTrackers,
   hideTrackers,
   arrangeTrackers,
+  endInteraction,
 } from '../services/companion';
 import type { OverlayStatus } from '../types/companion';
 import { useNativeState } from './useNativeState';
@@ -70,9 +71,11 @@ export function useOverlayControls({ markReady, onError, paused = false }: Optio
     hide,
     toggle: () => (dpsRequested(latest.current) ? hide() : show()),
     toggleTrackers: () =>
-      act(() => (latest.current.trackers_requested ? hideTrackers() : showTrackers())),
+      act(() => (trackersShown(latest.current) ? hideTrackers() : showTrackers())),
     arrangeTrackers: (editing: boolean) => act(() => arrangeTrackers(editing)),
     lock: (locked = true) => act(() => lockDpsOverlay(locked)),
+    /** Ends "Interact with overlays" from the bar. */
+    endInteraction: () => act(endInteraction),
     workspace: () =>
       act(async () => {
         await openWorkspace();

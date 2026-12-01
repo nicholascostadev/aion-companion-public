@@ -41,6 +41,7 @@ pub fn configure_hotkeys(app: &AppHandle, settings: &Value) -> Result<(), String
         "reset",
         "copy_summary",
         "compact_strip",
+        INTERACT,
     ] {
         let value = settings["hotkeys"][action].as_str().unwrap_or("");
         if value.is_empty() {
@@ -96,9 +97,26 @@ pub fn configure_hotkeys(app: &AppHandle, settings: &Value) -> Result<(), String
         next.iter().any(|(_, action)| action == "toggle_lock"),
         Ordering::Release,
     );
+    let bound = next.iter().any(|(_, action)| action == INTERACT);
     *old = next;
+    drop(old);
+    if let Ok(mut key) = state.interact_key.lock() {
+        *key = if bound {
+            settings["hotkeys"][INTERACT].as_str().unwrap_or("").into()
+        } else {
+            String::new()
+        };
+    }
+    // Cleared while on: the mode ends now, so it is never left without its shortcut.
+    if !bound && interacting(app) {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || end_interaction(&handle));
+    }
     Ok(())
 }
+
+/// The settings key of the shared "Interact with overlays" shortcut (`interaction`).
+const INTERACT: &str = "interact_overlays";
 
 pub struct OverlayState {
     locked: AtomicBool,
@@ -123,6 +141,11 @@ pub struct OverlayState {
     saved: Mutex<String>,
     visibility: Mutex<crate::focus::Visibility>,
     shortcuts: Mutex<Vec<(Shortcut, String)>>,
+    /// The "Interact with overlays" shortcut as registered, or empty while it is off.
+    interact_key: Mutex<String>,
+    /// The AION window last seen in the foreground: where the interaction mode returns when
+    /// it was entered from one of our overlays (0 while none was seen).
+    last_game: std::sync::atomic::AtomicIsize,
     /// Tray check rows, reconciled by `sync_tray`.
     tray: Mutex<Vec<(TrayToggle, CheckMenuItem<tauri::Wry>)>>,
 }
@@ -146,6 +169,8 @@ impl Default for OverlayState {
             saved: Mutex::new(String::new()),
             visibility: Mutex::new(crate::focus::Visibility::default()),
             shortcuts: Mutex::new(Vec::new()),
+            interact_key: Mutex::new(String::new()),
+            last_game: std::sync::atomic::AtomicIsize::new(0),
             tray: Mutex::new(Vec::new()),
         }
     }
@@ -173,6 +198,16 @@ pub fn game_active(app: &AppHandle) -> bool {
         .unwrap_or(false)
 }
 
+/// The game's own windows (Esc menu, inventory, market) as every in-game overlay steps aside
+/// for them (`focus::GameMenu`).
+pub fn game_menu(app: &AppHandle) -> crate::focus::GameMenu {
+    app.state::<OverlayState>()
+        .visibility
+        .lock()
+        .map(|v| v.menu())
+        .unwrap_or_default()
+}
+
 /// Whether the last focus tick found AION itself in the foreground.
 pub fn game_focused(app: &AppHandle) -> bool {
     app.state::<OverlayState>()
@@ -195,7 +230,8 @@ fn schedule_visibility(app: &AppHandle) -> Result<(), String> {
 fn apply_visibility(app: &AppHandle) -> Result<(), String> {
     sync_tray(app);
     let state = app.state::<OverlayState>();
-    let (desired, active) = {
+    let editing = state.trackers_editing.load(Ordering::Acquire);
+    let (desired, active, trackers_hidden) = {
         let visibility = state
             .visibility
             .lock()
@@ -203,6 +239,7 @@ fn apply_visibility(app: &AppHandle) -> Result<(), String> {
         (
             std::array::from_fn::<bool, { crate::focus::PANELS }, _>(|i| visibility.visible(i)),
             visibility.active,
+            visibility.trackers_hidden(editing),
         )
     };
     for (index, label) in OVERLAYS.iter().enumerate() {
@@ -213,10 +250,11 @@ fn apply_visibility(app: &AppHandle) -> Result<(), String> {
         }
     }
     // Like every overlay, trackers only show while AION (or one of our overlays over it) is
-    // focused; arranging is an explicit request too, never a reason to show over other apps.
+    // focused and step aside for the game's own windows; arranging is an explicit request
+    // too, never a reason to show over other apps.
     if let Some(window) = app.get_webview_window(TRACKERS_LABEL) {
-        let editing = state.trackers_editing.load(Ordering::Acquire);
-        let want = active && (editing || state.trackers_requested.load(Ordering::Acquire));
+        let requested = state.trackers_requested.load(Ordering::Acquire);
+        let want = active && (editing || (requested && !trackers_hidden));
         if window.is_visible().map_err(|e| e.to_string())? != want {
             set_visible_without_activation(&window, want)?;
         }
@@ -331,47 +369,33 @@ fn start_focus_tracking(app: &AppHandle) {
                             .is_ok_and(|mut state| state.set_game_menu(open))
                     });
                     if !observe {
+                        // Every in-game window follows a settled game window at once.
                         if menu_moved {
-                            if let Err(error) = apply_visibility(&handle) {
-                                record_error(&handle, error);
-                            }
+                            sync_windows(&handle);
                         }
                         return;
                     }
-                    #[cfg(windows)]
-                    let windows: Vec<isize> = OVERLAYS
-                        .iter()
-                        .chain([
-                            &TRACKERS_LABEL,
-                            &crate::alert_window::LABEL,
-                            &crate::pet_window::LABEL,
-                            &crate::activity_window::TIMERS,
-                            &crate::activity_window::EXPLORE,
-                            &crate::profile_window::LABEL,
-                        ])
-                        .filter_map(|label| {
-                            handle
-                                .get_webview_window(label)?
-                                .hwnd()
-                                .ok()
-                                .map(|hwnd| hwnd.0 as isize)
-                        })
-                        .collect();
-                    #[cfg(not(windows))]
-                    let windows = Vec::new();
+                    let windows = owned_windows(&handle);
                     let target = crate::focus::foreground_target(&games, &windows);
-                    if let Ok(mut state) = handle.state::<OverlayState>().visibility.lock() {
-                        state.observe(target);
+                    if target == crate::focus::Target::Game {
+                        handle
+                            .state::<OverlayState>()
+                            .last_game
+                            .store(foreground::current(), Ordering::Release);
                     }
-                    if let Err(error) = apply_visibility(&handle) {
-                        record_error(&handle, error);
-                    }
-                    // The alert popup follows the same focus gate as every overlay.
-                    crate::alert_window::sync(&handle, game_active(&handle));
-                    // So does the pet radar.
-                    crate::pet_window::sync(&handle, game_active(&handle));
-                    crate::activity_window::sync(&handle, game_active(&handle));
-                    crate::profile_window::sync(&handle, game_active(&handle));
+                    let tick = handle
+                        .state::<OverlayState>()
+                        .visibility
+                        .lock()
+                        .map(|mut state| {
+                            state.observe(target);
+                            state
+                                .interaction
+                                .tick(target == crate::focus::Target::Overlay)
+                        })
+                        .unwrap_or(crate::interaction::Tick::Nothing);
+                    run_interaction_tick(&windows, tick);
+                    sync_windows(&handle);
                 })
                 .is_err()
             {
@@ -381,6 +405,254 @@ fn start_focus_tracking(app: &AppHandle) {
         }
     });
 }
+/// Every in-game window of ours that exists: the foreground among them is "our overlay".
+fn owned_windows(app: &AppHandle) -> Vec<isize> {
+    #[cfg(windows)]
+    return OVERLAYS
+        .iter()
+        .chain([
+            &TRACKERS_LABEL,
+            &crate::alert_window::LABEL,
+            &crate::pet_window::LABEL,
+            &crate::activity_window::TIMERS,
+            &crate::activity_window::EXPLORE,
+            &crate::profile_window::LABEL,
+        ])
+        .filter_map(|label| {
+            app.get_webview_window(label)?
+                .hwnd()
+                .ok()
+                .map(|hwnd| hwnd.0 as isize)
+        })
+        .collect();
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Vec::new()
+    }
+}
+
+/// The foreground calls of the interaction mode (`interaction`), shared with the profile's
+/// lease (`profile_focus::native`). None of them touches the game process or its input.
+#[cfg(windows)]
+mod foreground {
+    use crate::profile_focus::native;
+    pub fn current() -> isize {
+        native::foreground()
+    }
+    /// A live, unminimised window of a running AION.
+    pub fn game(hwnd: isize) -> bool {
+        hwnd != 0 && native::is_game_window(hwnd, &crate::focus::game_process_ids())
+    }
+    /// Asks for the foreground; true only when Windows gave it.
+    pub fn take(hwnd: isize) -> bool {
+        native::take(hwnd)
+    }
+    /// Releases a confinement still in place, once; none when there was none.
+    pub fn release_clip() -> Option<bool> {
+        native::cursor_confined().then(native::release_cursor)
+    }
+}
+#[cfg(not(windows))]
+mod foreground {
+    pub fn current() -> isize {
+        0
+    }
+    pub fn game(_: isize) -> bool {
+        false
+    }
+    pub fn take(_: isize) -> bool {
+        false
+    }
+    pub fn release_clip() -> Option<bool> {
+        None
+    }
+}
+
+fn log_interaction(level: &str, message: &str) {
+    companion_capture::diagnostics::record(level, "interaction", message);
+}
+
+/// Whether "Interact with overlays" is on.
+fn interacting(app: &AppHandle) -> bool {
+    app.state::<OverlayState>()
+        .visibility
+        .lock()
+        .is_ok_and(|v| v.interaction.active())
+}
+
+/// The shortcut (main thread): enters the mode while AION (or one of our overlays over it) is
+/// in front, or ends it. Pressed while another app is in front, it does nothing.
+fn toggle_interaction(app: &AppHandle) {
+    if interacting(app) {
+        end_interaction(app);
+    } else {
+        enter_interaction(app);
+    }
+}
+
+/// Shows the requested panels and lends a visible overlay the foreground so AION releases the
+/// cursor. A refusal turns the mode off again.
+fn enter_interaction(app: &AppHandle) {
+    let state = app.state::<OverlayState>();
+    let now = foreground::current();
+    let in_game = foreground::game(now);
+    let overlays = owned_windows(app);
+    if !in_game && !overlays.contains(&now) {
+        return;
+    }
+    let restore = if in_game {
+        Some(now)
+    } else {
+        Some(state.last_game.load(Ordering::Acquire)).filter(|&hwnd| foreground::game(hwnd))
+    };
+    let Some(restore) = restore else {
+        return;
+    };
+    {
+        let Ok(mut visibility) = state.visibility.lock() else {
+            return;
+        };
+        if in_game {
+            visibility.observe(crate::focus::Target::Game);
+        } else if !visibility.active {
+            return;
+        }
+        visibility.interaction.begin(Some(restore));
+    }
+    sync_windows(app);
+    let current = foreground::current();
+    if current != now && !overlays.contains(&current) {
+        // The user switched away while the windows were being shown.
+        if let Ok(mut visibility) = state.visibility.lock() {
+            visibility.interaction.end(false);
+            visibility.observe(crate::focus::Target::Other);
+        }
+        sync_windows(app);
+        return;
+    }
+    let ok = lend_foreground(app, None);
+    if !ok {
+        if let Ok(mut v) = state.visibility.lock() {
+            v.interaction.refused(std::time::Instant::now());
+        }
+        sync_windows(app);
+    }
+    log_interaction(
+        if ok { "info" } else { "warn" },
+        if ok {
+            "Interact with overlays: on"
+        } else {
+            "Interact with overlays: foreground unavailable"
+        },
+    );
+}
+
+/// Prefer the Companion bar, then a visible panel if the bar is closed.
+#[cfg(windows)]
+fn lend_foreground(app: &AppHandle, closing: Option<&str>) -> bool {
+    [
+        MENU_LABEL,
+        LABEL,
+        DETAILS_LABEL,
+        crate::pet_window::LABEL,
+        crate::activity_window::TIMERS,
+        crate::activity_window::EXPLORE,
+        TRACKERS_LABEL,
+        crate::profile_window::LABEL,
+    ]
+    .into_iter()
+    .filter(|label| Some(*label) != closing)
+    .filter_map(|label| app.get_webview_window(label))
+    .find(|window| window.is_visible().unwrap_or(false))
+    .and_then(|window| window.hwnd().ok())
+    .is_some_and(|hwnd| foreground::take(hwnd.0 as isize))
+}
+
+#[cfg(not(windows))]
+fn lend_foreground(_: &AppHandle, _: Option<&str>) -> bool {
+    false
+}
+
+/// While interaction mode is active, the profile can pass the foreground to another panel
+/// so the cursor stays available.
+pub(crate) fn keep_interaction_foreground(app: &AppHandle) -> Option<bool> {
+    interacting(app).then(|| {
+        owned_windows(app).contains(&foreground::current())
+            && lend_foreground(app, Some(crate::profile_window::LABEL))
+    })
+}
+
+/// A second press, the bar's button or the shortcut cleared: the mode ends and AION gets the
+/// foreground back, only while one of our overlays holds it and only the window it came from.
+fn end_interaction(app: &AppHandle) {
+    let overlays = owned_windows(app);
+    let ours = overlays.contains(&foreground::current());
+    let Ok(restore) = app
+        .state::<OverlayState>()
+        .visibility
+        .lock()
+        .map(|mut v| v.interaction.end(ours))
+    else {
+        return;
+    };
+    let returned = restore.is_some_and(|game| {
+        foreground::game(game)
+            && overlays.contains(&foreground::current())
+            && foreground::take(game)
+    });
+    sync_windows(app);
+    log_interaction(
+        "info",
+        &format!("Interact with overlays: off (foreground returned to AION: {returned})"),
+    );
+}
+
+/// Runs one focus tick's step of the mode with no lock held.
+fn run_interaction_tick(windows: &[isize], tick: crate::interaction::Tick) {
+    match tick {
+        crate::interaction::Tick::Nothing => {}
+        crate::interaction::Tick::Ended => log_interaction(
+            "info",
+            "Interact with overlays: off (the foreground left the overlays)",
+        ),
+        crate::interaction::Tick::ReleaseClip => {
+            // Only while ours still holds the foreground, and only a confinement that outlived
+            // the game's own release.
+            if windows.contains(&foreground::current()) {
+                if let Some(released) = foreground::release_clip() {
+                    log_interaction(
+                        "info",
+                        &format!("Cursor confinement left after entry released: {released}"),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// The bar's "Back to game" button. A synchronous command runs on the main thread, which owns
+/// the overlays the foreground moves between.
+#[tauri::command]
+pub fn overlay_interact_end(app: AppHandle) -> Value {
+    end_interaction(&app);
+    overlay_status(app)
+}
+
+/// The focus pass of every in-game window (main thread): the meter, menu, details and
+/// trackers here, then the alert popup, pet radar, activity windows and profile, which share
+/// the same focus gate and step aside for the game's own windows.
+fn sync_windows(app: &AppHandle) {
+    if let Err(error) = apply_visibility(app) {
+        record_error(app, error);
+    }
+    let active = game_active(app);
+    crate::alert_window::sync(app, active);
+    crate::pet_window::sync(app, active);
+    crate::activity_window::sync(app, active);
+    crate::profile_window::sync(app, active);
+}
+
 pub(crate) fn record_error(app: &AppHandle, error: String) {
     if let Ok(mut errors) = app.state::<OverlayState>().errors.lock() {
         if errors.len() < 8 && !errors.contains(&error) {
@@ -396,7 +668,8 @@ pub fn overlay_status(app: AppHandle) -> Value {
     let tray_registered = tray
         .as_ref()
         .is_some_and(|icon| icon.rect().ok().flatten().is_some());
-    let (requested, meter_wanted, active, game_focused, game_menu) = state
+    let editing = state.trackers_editing.load(Ordering::Acquire);
+    let (requested, meter_wanted, active, game_focused, game_menu, trackers_hidden) = state
         .visibility
         .lock()
         .map(|v| {
@@ -405,10 +678,18 @@ pub fn overlay_status(app: AppHandle) -> Value {
                 v.wanted(0),
                 v.active,
                 v.game_focused,
-                v.game_menu,
+                v.menu.open(),
+                v.trackers_hidden(editing),
             )
         })
-        .unwrap_or(([false; crate::focus::PANELS], false, false, false, false));
+        .unwrap_or((
+            [false; crate::focus::PANELS],
+            false,
+            false,
+            false,
+            false,
+            false,
+        ));
     // A meter stepping aside for a game window reads as off, so every control that shows the
     // meter brings it back; `game_menu` tells the two apart.
     let mut status = json!({"requested_visible":meter_wanted,"menu_requested":requested[1],"game_focused":game_focused,"focus_suppressed":!active,"locked":state.locked.load(Ordering::Acquire),"ready":state.ready.load(Ordering::Acquire),"menu_ready":state.menu_ready.load(Ordering::Acquire),"menu_visible":app.get_webview_window(MENU_LABEL).is_some_and(|w|w.is_visible().unwrap_or(false)),"can_lock":state.lock_hotkey.load(Ordering::Acquire),"tray_ready":tray.is_some(),"tray_registered":tray_registered,"visible":app.get_webview_window(LABEL).is_some_and(|w|w.is_visible().unwrap_or(false)),"saved_path":state.saved.lock().map(|s|s.clone()).unwrap_or_default(),"errors":state.errors.lock().map(|v|v.clone()).unwrap_or_default()});
@@ -426,8 +707,31 @@ pub fn overlay_status(app: AppHandle) -> Value {
         .unwrap_or(Value::Null);
     status["row_regions"] = state.hit.lock().map(|h| h.len()).unwrap_or(0).into();
     status["position_errors"] = crate::window_positions::errors(&app).into();
-    status["trackers_requested"] = state.trackers_requested.load(Ordering::Acquire).into();
+    // The request itself (the meter lists trackers in place while the surface is off);
+    // `trackers_menu_hidden` tells a surface stepping aside for a game window.
+    let trackers_requested = state.trackers_requested.load(Ordering::Acquire);
+    status["trackers_requested"] = trackers_requested.into();
+    status["trackers_menu_hidden"] = (trackers_requested && trackers_hidden).into();
     status["trackers_editing"] = state.trackers_editing.load(Ordering::Acquire).into();
+    // "Interact with overlays" (`interaction`) and the shortcut that toggles it.
+    let (interacting, denied) = state
+        .visibility
+        .lock()
+        .map(|v| {
+            (
+                v.interaction.active(),
+                v.interaction.denied(std::time::Instant::now()),
+            )
+        })
+        .unwrap_or((false, false));
+    status["interacting"] = interacting.into();
+    status["interact_denied"] = denied.into();
+    status["interact_key"] = state
+        .interact_key
+        .lock()
+        .map(|k| k.clone())
+        .unwrap_or_default()
+        .into();
     status["trackers_ready"] = state.trackers_ready.load(Ordering::Acquire).into();
     let trackers = app.get_webview_window(TRACKERS_LABEL);
     status["trackers_visible"] = trackers
@@ -514,6 +818,7 @@ fn show_trackers(app: &AppHandle) -> Result<(), String> {
     fit_trackers(&window)?;
     let state = app.state::<OverlayState>();
     state.trackers_requested.store(true, Ordering::Release);
+    grant_trackers(app);
     if !crate::overlay_locks::saved(app, TRACKERS_LABEL)
         && !state.trackers_editing.load(Ordering::Acquire)
     {
@@ -523,6 +828,14 @@ fn show_trackers(app: &AppHandle) -> Result<(), String> {
         }
     }
     schedule_visibility(app)
+}
+
+/// The user asked for the tracker surface or arranged it: over an open game window it stays
+/// until play resumes, so Done never makes the bars just arranged vanish.
+fn grant_trackers(app: &AppHandle) {
+    if let Ok(mut visibility) = app.state::<OverlayState>().visibility.lock() {
+        visibility.request_trackers();
+    }
 }
 
 /// Hiding ends arranging for now (a hidden surface never takes input) but keeps the saved
@@ -570,6 +883,7 @@ fn set_trackers_editing(app: &AppHandle, editing: bool) -> Result<(), String> {
 #[tauri::command]
 pub async fn trackers_arrange(app: AppHandle, editing: bool) -> Result<Value, String> {
     set_trackers_editing(&app, editing)?;
+    grant_trackers(&app);
     if let Err(error) = crate::overlay_locks::save(&app, TRACKERS_LABEL, !editing) {
         record_error(
             &app,
@@ -1320,15 +1634,23 @@ struct TrayIntent {
 }
 impl TrayIntent {
     fn read(state: &OverlayState) -> Self {
-        let wanted: [bool; crate::focus::PANELS] = state
+        let editing = state.trackers_editing.load(Ordering::Acquire);
+        let (wanted, trackers_hidden): ([bool; crate::focus::PANELS], bool) = state
             .visibility
             .lock()
-            .map(|v| std::array::from_fn(|i| v.wanted(i)))
+            .map(|v| {
+                (
+                    std::array::from_fn(|i| v.wanted(i)),
+                    v.trackers_hidden(editing),
+                )
+            })
             .unwrap_or_default();
         Self {
             menu: wanted[1],
             overlay: wanted[0],
-            trackers: state.trackers_requested.load(Ordering::Acquire),
+            // Like the meter, a surface stepping aside for a game window reads as off, so
+            // the row brings it back.
+            trackers: state.trackers_requested.load(Ordering::Acquire) && !trackers_hidden,
         }
     }
     fn checked(self, toggle: TrayToggle) -> bool {
@@ -1520,6 +1842,14 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                         });
                         return;
                     }
+                    if action == INTERACT {
+                        // Its own rule: only over the game, and a second press always ends it.
+                        let handle = app.clone();
+                        if let Err(error) = app.run_on_main_thread(move || toggle_interaction(&handle)) {
+                            record_error(app, error.to_string());
+                        }
+                        return;
+                    }
                     let result=match action.as_str(){
                         "toggle_lock"=>overlay_lock(app.clone(),!app.state::<OverlayState>().locked.load(Ordering::Acquire)).map(|_|()),
                         "toggle_overlay"=>toggle_meter(app),
@@ -1561,9 +1891,20 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let args: Vec<_> = std::env::args_os().collect();
-    if let Ok(settings) = app.state::<LiveCapture>().offline_settings() {
+    if let Ok(mut settings) = app.state::<LiveCapture>().offline_settings() {
         if let Err(error) = configure_hotkeys(app, &settings) {
             record_error(app, error);
+            // A key reserved by another application must not disable the existing bindings
+            // when the optional interaction shortcut is loaded for the first time.
+            if settings["hotkeys"][INTERACT]
+                .as_str()
+                .is_some_and(|key| !key.is_empty())
+            {
+                settings["hotkeys"][INTERACT] = "".into();
+                if let Err(error) = configure_hotkeys(app, &settings) {
+                    record_error(app, error);
+                }
+            }
         }
     }
     show_menu(app.clone()).map_err(std::io::Error::other)?;
@@ -1732,6 +2073,37 @@ mod tests {
         for id in ["hide-overlay", "workspace", "quit"] {
             assert_eq!(checked(on, id), None, "{id} is an action, not a switch");
         }
+    }
+
+    #[test]
+    fn tray_rows_bring_back_overlays_stepping_aside_for_a_game_window() {
+        let state = OverlayState::default();
+        state.trackers_requested.store(true, Ordering::Release);
+        {
+            let mut visibility = state.visibility.lock().unwrap();
+            visibility.requested = [true, true, false];
+            visibility.observe(crate::focus::Target::Game);
+            visibility.set_game_menu(true);
+        }
+        // Stepping aside reads as off, so each row shows it; the top menu stays.
+        let intent = TrayIntent::read(&state);
+        assert_eq!(
+            (intent.menu, intent.overlay, intent.trackers),
+            (true, false, false)
+        );
+        assert_eq!(
+            tray_action("show-trackers", intent),
+            Some(TrayAction::Show(Trackers))
+        );
+        // Arranging never steps aside.
+        state.trackers_editing.store(true, Ordering::Release);
+        assert!(TrayIntent::read(&state).trackers);
+        state.trackers_editing.store(false, Ordering::Release);
+        // Shown over the window (what the tray's show does), the row is checked again,
+        // and the request was never withdrawn.
+        state.visibility.lock().unwrap().request_trackers();
+        assert!(TrayIntent::read(&state).trackers);
+        assert!(state.trackers_requested.load(Ordering::Acquire));
     }
 
     #[test]

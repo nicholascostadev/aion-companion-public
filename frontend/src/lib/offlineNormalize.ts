@@ -81,6 +81,7 @@ export const DEFAULT_HOTKEYS: OfflineHotkeys = {
   reset: 'Ctrl+Shift+F6',
   copy_summary: 'Ctrl+Shift+F5',
   compact_strip: 'Ctrl+Shift+F4',
+  interact_overlays: 'Ctrl+Shift+F10',
 };
 
 export const LOCALES: readonly Locale[] = [

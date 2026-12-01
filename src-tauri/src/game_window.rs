@@ -1,6 +1,7 @@
 //! One lifecycle for the focus-gated in-game windows: pet radar, Timers, Explore and the
 //! character profile. A `Surface` owns what they share: the request and ready flags, the
-//! create-once guard with its rollback, the focus gate, the click-through lock with its
+//! create-once guard with its rollback, the focus gate (which also steps aside while the game
+//! shows one of its own windows, `focus::GameMenu`), the click-through lock with its
 //! rollback, the saved geometry, the capped error list, and a close that only hides. Each
 //! window module keeps its own rules (commands, payloads, privacy, foreground lease) and
 //! describes its differences in a `Spec`.
@@ -9,6 +10,7 @@
 //! tests here drive the same state machine through an in-memory one, so the order of native
 //! calls and every rollback is checked without an `AppHandle`. No lock is held across a
 //! `Host` call that can wait on the event loop or re-enter this module.
+use crate::focus::{GameMenu, MenuPass};
 use crate::hit::HitRegions;
 use serde_json::Value;
 use std::{path::PathBuf, sync::Mutex, time::Instant};
@@ -217,6 +219,8 @@ pub trait Host {
     fn built_size(&self, label: &str) -> (i32, i32);
     /// The cursor over the window; `None` while it is hidden or unknown.
     fn pointer(&self, label: &str) -> Option<Pointer>;
+    /// The game's own windows (Esc menu, inventory, market), as the overlays step aside.
+    fn game_menu(&self) -> GameMenu;
 
     /// Builds the hidden window. Waits on the event loop.
     fn build(&self, plan: &Build) -> Result<(), String>;
@@ -270,14 +274,22 @@ pub struct Life {
     creating: CreateOnce,
     /// Bumped by every change of the request, so a failed create only withdraws its own.
     generation: u64,
+    /// Shown on request over the game window that was open then (`focus::MenuPass`).
+    menu_pass: MenuPass,
     geometry: Option<Geometry>,
     path: Option<PathBuf>,
     hit: HitRegions,
     errors: Vec<String>,
 }
 impl Life {
+    /// The user's intent, kept while the window steps aside for focus or a game window.
     pub fn requested(&self) -> bool {
         self.requested
+    }
+    /// The request as the window's controls read it: off while the window steps aside for a
+    /// game window, so their show brings it back over that window instead of hiding it.
+    pub fn requested_over(&self, menu: GameMenu) -> bool {
+        self.requested && !self.menu_pass.hides(menu)
     }
     /// The user's intent; the focus gate decides when it shows.
     pub fn set_requested(&mut self, requested: bool) {
@@ -296,10 +308,15 @@ impl Life {
     pub fn errors(&self) -> &[String] {
         &self.errors
     }
-    /// Whether the focus gate shows the window: requested, allowed by its own policy and
-    /// the game context active.
-    pub fn wanted(&self, policy: &impl Policy, active: bool) -> bool {
-        self.requested && policy.allows() && active
+    /// Whether the focus gate shows the window: requested, allowed by its own policy, the
+    /// game context active, and not stepping aside for one of the game's windows.
+    pub fn wanted(&self, policy: &impl Policy, active: bool, menu: GameMenu) -> bool {
+        self.requested_over(menu) && policy.allows() && active
+    }
+    /// A show the user made: over an open game window it stays until play resumes.
+    fn request(&mut self, menu: GameMenu) {
+        self.set_requested(true);
+        self.menu_pass.grant(menu);
     }
     fn note(&mut self, error: String) {
         if self.errors.len() < MAX_ERRORS && !self.errors.contains(&error) {
@@ -358,11 +375,13 @@ impl<X: Policy> Surface<X> {
         admit: impl FnOnce(&mut Life, &mut X) -> Result<(), String>,
     ) -> Result<(), String> {
         let label = self.spec.label;
+        // An explicit show over an open game window stays up until play resumes.
+        let menu = host.game_menu();
         match self.spec.request {
             Request::BeforeCreate => {
                 let (create, generation) = self.with(|life, policy| {
                     admit(life, policy)?;
-                    life.set_requested(true);
+                    life.request(menu);
                     let create = life.creating.begin(|| !host.exists(label));
                     Ok::<_, String>((create, life.generation))
                 })??;
@@ -387,7 +406,7 @@ impl<X: Policy> Surface<X> {
                     let _ = self.with(|life, _| life.creating.finish());
                     result?;
                 }
-                self.with(|life, _| life.set_requested(true))?;
+                self.with(|life, _| life.request(menu))?;
             }
         }
         host.schedule()
@@ -510,9 +529,10 @@ impl<X: Policy> Surface<X> {
     /// whether the window is wanted, or `None` when there is no window (or state) yet.
     pub fn gate(&self, host: &impl Host, active: bool, before_hide: impl FnOnce()) -> Option<bool> {
         let label = self.spec.label;
+        let menu = host.game_menu();
         let want = self
             .with(|life, policy| {
-                let want = life.wanted(policy, active);
+                let want = life.wanted(policy, active, menu);
                 if !want {
                     life.hit.clear();
                 }
@@ -670,6 +690,7 @@ mod tests {
         monitor: Cell<Option<Area>>,
         scale: Cell<f64>,
         pointer: Cell<Option<Pointer>>,
+        menu: Cell<GameMenu>,
         /// Operations that fail the next time they run, each once.
         failing: RefCell<Vec<&'static str>>,
         /// Runs inside the named operation, once: what arrives while it waits.
@@ -686,6 +707,7 @@ mod tests {
                 monitor: Cell::new(Some((0, 0, 2560, 1440))),
                 scale: Cell::new(1.0),
                 pointer: Cell::new(None),
+                menu: Cell::new(GameMenu::default()),
                 failing: RefCell::default(),
                 during: RefCell::new(None),
                 scheduled: Cell::new(0),
@@ -718,6 +740,12 @@ mod tests {
                 }
                 None => Ok(()),
             }
+        }
+        /// The game opens or closes one of its own windows (settled).
+        fn game_window(&self, open: bool) {
+            let mut menu = self.menu.get();
+            menu.set(open);
+            self.menu.set(menu);
         }
         /// The native calls since the last look.
         fn calls(&self) -> Vec<String> {
@@ -760,6 +788,9 @@ mod tests {
         }
         fn pointer(&self, label: &str) -> Option<Pointer> {
             self.pointer.get().filter(|_| self.visible(label))
+        }
+        fn game_menu(&self) -> GameMenu {
+            self.menu.get()
         }
         fn build(&self, plan: &Build) -> Result<(), String> {
             self.call(
@@ -1030,6 +1061,96 @@ mod tests {
         host.focus(&radar, false);
         host.focus(&radar, true);
         assert!(host.calls().is_empty() && !host.visible(LABEL));
+    }
+
+    /// What the window's controls read as requested now.
+    fn requested_now<X: Policy>(surface: &Surface<X>, host: &Fake) -> bool {
+        surface
+            .with(|life, _| life.requested_over(host.game_menu()))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_game_window_hides_a_requested_window_and_play_brings_it_back() {
+        let (host, radar) = (Fake::new(), surface(spec()));
+        radar.show(&host).unwrap();
+        host.active.set(true);
+        host.pump(&radar);
+        report(&radar, Instant::now());
+        host.calls();
+        // The Esc menu, inventory or market opens: the window steps aside, its request kept,
+        // and its controls read it as off so their show brings it back.
+        host.game_window(true);
+        host.focus(&radar, true);
+        assert_eq!(host.calls(), ["show radar false"]);
+        assert!(requested(&radar) && !requested_now(&radar, &host));
+        assert_eq!(regions(&radar), 0);
+        host.focus(&radar, true);
+        assert!(host.calls().is_empty());
+        // Back to play: shown again, with nothing saved or requested anew.
+        host.game_window(false);
+        host.focus(&radar, true);
+        assert_eq!(host.calls(), ["show radar true"]);
+        assert!(requested_now(&radar, &host));
+        // A window the user closed stays closed after the game window too.
+        radar.hide(&host).unwrap();
+        host.pump(&radar);
+        host.game_window(true);
+        host.focus(&radar, true);
+        host.game_window(false);
+        host.focus(&radar, true);
+        assert!(!host.visible(LABEL) && !requested(&radar));
+    }
+
+    #[test]
+    fn a_show_over_a_game_window_lasts_until_play_resumes() {
+        let (host, radar) = (Fake::new(), surface(spec()));
+        host.active.set(true);
+        host.game_window(true);
+        // Opened from the top menu while the inventory is up: shown over it.
+        radar.show(&host).unwrap();
+        host.pump(&radar);
+        assert!(host.visible(LABEL) && requested_now(&radar, &host));
+        // Switching away still hides it; coming back to the same window shows it again.
+        host.focus(&radar, false);
+        assert!(!host.visible(LABEL));
+        host.focus(&radar, true);
+        assert!(host.visible(LABEL));
+        // Play keeps it, and the next game window hides it again.
+        host.game_window(false);
+        host.focus(&radar, true);
+        assert!(host.visible(LABEL));
+        host.game_window(true);
+        host.focus(&radar, true);
+        assert!(!host.visible(LABEL) && requested(&radar));
+        // Showing it again over this window is again only for this window.
+        radar.show(&host).unwrap();
+        host.pump(&radar);
+        assert!(host.visible(LABEL));
+        // Closed over the window, it stays closed once play resumes.
+        radar.close(&host).unwrap();
+        host.pump(&radar);
+        host.game_window(false);
+        host.focus(&radar, true);
+        assert!(!host.visible(LABEL) && !requested(&radar));
+    }
+
+    #[test]
+    fn a_show_over_one_window_never_exempts_another_window() {
+        let (host, radar) = (Fake::new(), surface(spec()));
+        let timers = surface(Spec {
+            label: "timers",
+            ..spec()
+        });
+        host.active.set(true);
+        radar.show(&host).unwrap();
+        timers.show(&host).unwrap();
+        host.game_window(true);
+        radar.show(&host).unwrap();
+        host.pump(&radar);
+        timers.sync(&host, true);
+        assert!(host.visible(LABEL) && !host.visible("timers"));
+        assert!(requested(&timers) && !requested_now(&timers, &host));
     }
 
     #[test]

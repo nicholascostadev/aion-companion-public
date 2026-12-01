@@ -58,6 +58,21 @@ describe('settings validation mirrors native limits', () => {
     expect(errors['hotkeys.copy_summary']).toMatch(/Already used/);
   });
 
+  it('offers Interact with overlays on Ctrl+Shift+F10, optional and in the shared key space', () => {
+    expect(base.hotkeys.interact_overlays).toBe('Ctrl+Shift+F10');
+    expect(validate({ ...base, hotkeys: { ...base.hotkeys, interact_overlays: '' } })).toEqual({});
+    const taken = validate({
+      ...base,
+      hotkeys: { ...base.hotkeys, interact_overlays: 'Ctrl+Shift+F9' },
+    });
+    expect(taken['hotkeys.interact_overlays']).toMatch(/Already used.*Show \/ hide DPS meter/);
+    const preset = validate({
+      ...base,
+      presets: [{ id: 'p', name: 'P', class: null, keybind: 'Ctrl+Shift+F10', bars: [] }],
+    });
+    expect(preset['presets.0.keybind']).toMatch(/Interact with overlays/);
+  });
+
   it('checks preset keys, names, bar ids and positions', () => {
     const errors = validate({
       ...base,

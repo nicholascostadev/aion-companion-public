@@ -203,7 +203,15 @@ export interface OverlayStatus {
   tray_registered?: boolean;
   /** In-game tracker surface (click-through unless being arranged). */
   trackers_requested?: boolean;
+  /** Requested, but stepping aside for an open game window; older natives omit it. */
+  trackers_menu_hidden?: boolean;
   trackers_editing?: boolean;
+  /** "Interact with overlays" is on: the overlays hold the cursor; older natives omit it. */
+  interacting?: boolean;
+  /** Windows refused the last entry (reported for a few seconds). */
+  interact_denied?: boolean;
+  /** The shortcut that toggles it as registered, or empty while it is off. */
+  interact_key?: string;
   trackers_ready?: boolean;
   trackers_visible?: boolean;
   /** Damage-details panel opened from a meter row. */

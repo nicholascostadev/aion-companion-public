@@ -26,6 +26,8 @@ export interface OfflineHotkeys {
   reset: string;
   copy_summary: string;
   compact_strip: string;
+  /** Frees the cursor over the in-game windows; pressed again, gives AION control back. */
+  interact_overlays: string;
 }
 export type HotkeyAction = keyof OfflineHotkeys;
 

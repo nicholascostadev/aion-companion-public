@@ -29,6 +29,14 @@
   },
   "workspace": "Open workspace",
   "quit": "Quit Aion Companion",
+  "interact": {
+    "active": "Interacting",
+    "hint": "The overlays have the cursor. Click the game or press {{key}} to return to AION.",
+    "hintNoKey": "The overlays have the cursor. Click the game to return to AION.",
+    "back": "Back to game",
+    "backKey": "Give control back to AION · {{key}}",
+    "denied": "Windows kept AION in front. Press {{key}} again."
+  },
   "collapse": "Collapse to the logo",
   "expand": "Expand the menu"
 }

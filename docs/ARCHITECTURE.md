@@ -266,8 +266,10 @@ toggle used by every in-game window, including the meter, menu, trackers, detail
 alert popup, which keep their own lifecycles. `overlay.rs` still owns the focus state
 and calls each window's focus pass in a fixed order.
 
-The meter and its damage details also step aside while the game shows one of its own
-windows (Esc menu, inventory, market and the windows opened from them).
+Every in-game overlay except the top menu also steps aside while the game shows one of its
+own windows (Esc menu, inventory, market and the windows opened from them): the meter, its
+damage details, the tracker surface, the pet radar, Timers, Explore, the character profile
+and the alert popup's reminders.
 `focus::GameUiReader` reads this from the system cursor, which AION hides while playing
 and shows over its windows, with `GetCursorInfo`, `MonitorFromWindow`/`MonitorFromPoint`
 and `GetAsyncKeyState` while a game window is in front and the cursor is on its monitor;
@@ -278,8 +280,36 @@ character screens never do. A shown cursor with Alt held is not a game window, a
 mouse button keeps the last state. An administrator game hides its keys from a companion
 that is not one too, so there Alt over play reads as a game window and hides the meter
 until Alt is released.
-`focus::MenuSettle` waits 100 ms before the meter follows. The top menu stays; a show
-request over a game window keeps the meter up until play resumes.
+`focus::MenuSettle` waits 100 ms before the overlays follow, and `overlay.rs` then runs every
+window's focus pass at once. `focus::GameMenu` numbers each opening, and a window's
+`focus::MenuPass` keeps it up over the opening during which the user asked for it (the top
+menu, tray, a hotkey or another control), until play resumes; the next opening hides it
+again. Showing the meter keeps its damage details up too, as before; every other window's
+pass is its own. Stepping aside never changes a request or a saved choice: statuses report
+a window stepping aside as not requested, with `game_menu` set, so toggles show it rather
+than hide it, and the request returns once play resumes. `trackers_requested` stays the
+request itself, because the meter lists trackers in place while the surface is off;
+`trackers_menu_hidden` reports the surface stepping aside. Arranging trackers never steps
+aside (dragging bars needs the cursor a game window shows), and arranging or Done over a
+game window keeps the surface up until play resumes. The profile steps aside like a focus
+loss: a profile holding the foreground already keeps the game from reporting its windows,
+and a hide gives back only a foreground it still holds. The alert popup treats an open game
+window like being outside the game: reminders are held back but expire on time, while
+maintenance completion (and Dev test previews) still show. Sounds play natively and are
+never held back.
+
+"Interact with overlays" (`interaction.rs`, the shared `interact_overlays` shortcut) is
+the deliberate way to the cursor. While AION or one of our overlays is in front, a press
+sets `Visibility::interaction`, so `Visibility::menu()` stops every pass from hiding
+(`GameMenu::hides`) and requested windows show at once. The alert popup reads the raw
+`GameMenu::open`. The Companion bar or a visible overlay takes the foreground using the
+profile's `SetForegroundWindow` helper. The next focus tick releases any remaining
+`ClipCursor` confinement once. A refusal turns the mode off (`interact_denied`). A second
+press, Back to game (`overlay_interact_end`) or clearing the shortcut returns the foreground
+to the original AION window while an overlay still owns it. Switching away from the overlays
+ends the mode. Closing the profile during interaction can pass the foreground to another panel.
+Settings saved before the shortcut existed get Ctrl+Shift+F10 unless another binding
+already uses it (`offline/settings.rs`).
 
 `LiveCapture` has distinct locks with these responsibilities:
 
@@ -407,8 +437,8 @@ for the independent Stable/Dev data folders.
 
 Closing a window with X or Alt+F4 hides it while the tray and capture keep running.
 The tray's Workspace action restores the workspace. Tray check marks show the
-requested overlays, not focus-gated visibility (a meter stepping aside for a game window,
-`focus::Visibility::wanted`, reads as not requested until it is shown again); each
+requested overlays, not focus-gated visibility (a meter or tracker surface stepping aside for
+a game window, `focus::Visibility`, reads as not requested until it is shown again); each
 visibility pass reconciles them, whichever path changed the intent. Explicit Quit from the app or
 tray and update handoff share the save-and-quit transaction. Run it on a blocking
 worker: it joins capture, saves collected results, flushes positions, and then

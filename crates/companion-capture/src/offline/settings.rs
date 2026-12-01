@@ -5,7 +5,76 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn defaults() -> Value {
-    json!({"boss_alerts":false,"event_alerts":false,"dps_mode":"encounter","target_mode":"all","party_only":false,"idle_timeout_seconds":10,"dummy_length_seconds":0,"dummy_cooldown_seconds":5,"auto_save":true,"refresh_ms":100,"opacity":1.0,"scale":1.0,"fade_after_seconds":30,"fade_opacity":0.25,"hide_names":false,"compact_strip":false,"region":"global","locale":"en","hotkeys":{"toggle_overlay":"Ctrl+Shift+F9","toggle_lock":"Ctrl+Shift+F8","reset":"Ctrl+Shift+F6","copy_summary":"Ctrl+Shift+F5","compact_strip":"Ctrl+Shift+F4"},"presets":[],"active_preset":null,"alerts":[]})
+    json!({"boss_alerts":false,"event_alerts":false,"dps_mode":"encounter","target_mode":"all","party_only":false,"idle_timeout_seconds":10,"dummy_length_seconds":0,"dummy_cooldown_seconds":5,"auto_save":true,"refresh_ms":100,"opacity":1.0,"scale":1.0,"fade_after_seconds":30,"fade_opacity":0.25,"hide_names":false,"compact_strip":false,"region":"global","locale":"en","hotkeys":{"toggle_overlay":"Ctrl+Shift+F9","toggle_lock":"Ctrl+Shift+F8","reset":"Ctrl+Shift+F6","copy_summary":"Ctrl+Shift+F5","compact_strip":"Ctrl+Shift+F4","interact_overlays":INTERACT_DEFAULT},"presets":[],"active_preset":null,"alerts":[]})
+}
+
+/// The shared "Interact with overlays" shortcut, added after 0.7.64.
+pub const INTERACT_DEFAULT: &str = "Ctrl+Shift+F10";
+
+/// Every shortcut action in `hotkeys`; only `toggle_lock` is required.
+pub const HOTKEYS: [&str; 6] = [
+    "toggle_overlay",
+    "toggle_lock",
+    "reset",
+    "copy_summary",
+    "compact_strip",
+    "interact_overlays",
+];
+
+/// A shortcut as text, in one spelling: modifiers lowercased, aliased and sorted, the key
+/// last. Enough to tell whether two saved shortcuts would be the same keys.
+fn shortcut_key(text: &str) -> String {
+    let mut parts: Vec<String> = text
+        .split('+')
+        .map(|p| p.trim().to_ascii_lowercase())
+        .filter(|p| !p.is_empty())
+        .collect();
+    let key = parts.pop().unwrap_or_default();
+    let key = key
+        .strip_prefix("key")
+        .or_else(|| key.strip_prefix("digit"))
+        .filter(|rest| rest.len() == 1)
+        .map_or(key.clone(), str::to_string);
+    let mut modifiers: Vec<&str> = parts
+        .iter()
+        .map(|m| match m.as_str() {
+            "control" | "cmdorctrl" | "commandorcontrol" | "commandorctrl" | "cmdorcontrol" => {
+                "ctrl"
+            }
+            "option" => "alt",
+            "cmd" | "command" | "meta" => "super",
+            other => other,
+        })
+        .collect();
+    modifiers.sort_unstable();
+    modifiers.dedup();
+    modifiers.push(&key);
+    modifiers.join("+")
+}
+
+/// A settings file saved before `interact_overlays` existed gets the default, unless one of
+/// its own shortcuts or preset keys already uses those keys: then the new action starts
+/// unset, and the user's binding keeps working.
+fn add_interact_shortcut(next: &mut Value) {
+    let Some(hotkeys) = next["hotkeys"].as_object() else {
+        return;
+    };
+    if hotkeys.contains_key("interact_overlays") {
+        return;
+    }
+    let default = shortcut_key(INTERACT_DEFAULT);
+    let taken = hotkeys
+        .values()
+        .chain(
+            next["presets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|preset| &preset["keybind"]),
+        )
+        .filter_map(Value::as_str)
+        .any(|text| shortcut_key(text) == default);
+    next["hotkeys"]["interact_overlays"] = if taken { "" } else { INTERACT_DEFAULT }.into();
 }
 
 /// Settings an earlier version saved that no longer exist. They are dropped, so its
@@ -25,6 +94,7 @@ pub fn patched(current: &Value, patch: Value) -> Result<Value, String> {
         }
         next[key] = value.clone();
     }
+    add_interact_shortcut(&mut next);
     for (key, min, max) in [
         ("idle_timeout_seconds", 1., 600.),
         ("dummy_length_seconds", 0., 300.),
@@ -90,13 +160,7 @@ pub fn patched(current: &Value, patch: Value) -> Result<Value, String> {
             return Err(format!("{key} must be a whole number"));
         }
     }
-    for key in [
-        "toggle_overlay",
-        "toggle_lock",
-        "reset",
-        "copy_summary",
-        "compact_strip",
-    ] {
+    for key in HOTKEYS {
         if next["hotkeys"][key].as_str().is_none_or(|s| s.len() > 100) {
             return Err(format!("Invalid {key} shortcut"));
         }
@@ -330,6 +394,48 @@ mod tests {
         assert!(loaded.get("hide_on_escape").is_none());
         // A name no version ever had is still refused.
         assert!(patched(&defaults(), json!({"hide_on_esc":true})).is_err());
+    }
+
+    #[test]
+    fn older_settings_get_the_interact_shortcut_unless_they_use_its_keys() {
+        let load = |saved: &Value| {
+            crate::state_validation::settings(&serde_json::to_vec(saved).unwrap()).unwrap()
+        };
+        assert_eq!(defaults()["hotkeys"]["interact_overlays"], INTERACT_DEFAULT);
+        let mut old = defaults();
+        old["hotkeys"]
+            .as_object_mut()
+            .unwrap()
+            .remove("interact_overlays");
+        old["hotkeys"]["reset"] = "Ctrl+Shift+F7".into();
+        let loaded = load(&old);
+        assert_eq!(loaded["hotkeys"]["interact_overlays"], INTERACT_DEFAULT);
+        assert_eq!(loaded["hotkeys"]["reset"], "Ctrl+Shift+F7");
+        // Its keys taken by an action, in any spelling, or by a preset: off, theirs kept.
+        for (action, text) in [
+            ("reset", "Ctrl+Shift+F10"),
+            ("copy_summary", "shift + control + f10"),
+        ] {
+            let mut taken = old.clone();
+            taken["hotkeys"][action] = text.into();
+            let loaded = load(&taken);
+            assert_eq!(loaded["hotkeys"]["interact_overlays"], "");
+            assert_eq!(loaded["hotkeys"][action], text);
+        }
+        let mut preset = old.clone();
+        preset["presets"] = tracker_presets();
+        preset["presets"][0]["keybind"] = "CmdOrCtrl+Shift+F10".into();
+        assert_eq!(load(&preset)["hotkeys"]["interact_overlays"], "");
+        // A saved choice, cleared or rebound, is never replaced.
+        for choice in ["", "Ctrl+Alt+I"] {
+            let mut chosen = defaults();
+            chosen["hotkeys"]["interact_overlays"] = choice.into();
+            assert_eq!(load(&chosen)["hotkeys"]["interact_overlays"], choice);
+        }
+        assert!(patched(&defaults(), json!({"hotkeys":{"interact_overlays":1}})).is_err());
+        // Only the lock is required.
+        let next = patched(&defaults(), json!({"hotkeys":{"toggle_lock":"Ctrl+Shift+F8","toggle_overlay":"","reset":"","copy_summary":"","compact_strip":"","interact_overlays":""}})).unwrap();
+        assert_eq!(next["hotkeys"]["interact_overlays"], "");
     }
 
     #[test]

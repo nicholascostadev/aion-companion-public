@@ -42,6 +42,8 @@ interface MenuBarProps {
   onCollapse?: (collapsed: boolean) => void;
   /** The toolbar's logical width with its margin, whenever it changes; sizes the native window. */
   onFit?: (width: number) => void;
+  /** Gives AION back the cursor "Interact with overlays" freed (`overlay.interacting`). */
+  onEndInteraction?: () => void;
 }
 
 /** Compact game toolbar; panel buttons reflect the saved visibility choices. */
@@ -67,6 +69,7 @@ export function MenuBar({
   collapsed = false,
   onCollapse,
   onFit,
+  onEndInteraction,
 }: MenuBarProps) {
   const { t } = useTranslation(['menu', 'common']);
   const bar = useRef<HTMLDivElement>(null);
@@ -112,8 +115,14 @@ export function MenuBar({
     if (actions.current) observer.observe(actions.current);
     return () => observer.disconnect();
   }, [onFit, shown]);
+  // "Interact with overlays": the overlays hold the cursor until the game takes it back.
+  const interacting = known && (overlay.interacting ?? false);
+  const interactKey = overlay.interact_key ?? '';
   const problem =
     error ||
+    (known && overlay.interact_denied
+      ? t(($) => $.interact.denied, { key: interactKey || '—' })
+      : '') ||
     overlay.errors[0] ||
     (native && capture.state === 'error'
       ? capture.message || t(($) => $.capture.label.error, { ns: 'common' })
@@ -147,7 +156,8 @@ export function MenuBar({
       <div ref={bar} className="flex h-full w-max shrink-0 items-center px-0.5">
         <nav
           className={cn(
-            'flex h-8 cursor-move items-center overflow-hidden rounded-full border border-line-strong',
+            'flex h-8 cursor-move items-center overflow-hidden rounded-full border',
+            interacting ? 'border-accent-line' : 'border-line-strong',
             'bg-shade/75 pr-px pl-3 text-xs text-ink text-halo inset-shadow-light select-none',
           )}
           aria-label={t(($) => $.label)}
@@ -375,6 +385,50 @@ export function MenuBar({
               )}
             </div>
           </div>
+          {/* Outside the drawer, so a folded toolbar still shows the mode and its way out. */}
+          {interacting && (
+            <span
+              className="flex shrink-0 items-center gap-1.5 pl-1.5"
+              title={
+                interactKey
+                  ? t(($) => $.interact.hint, { key: interactKey })
+                  : t(($) => $.interact.hintNoKey)
+              }
+              data-tauri-drag-region
+            >
+              <output
+                className="flex items-center gap-1.5 text-2xs font-semibold whitespace-nowrap text-accent"
+                data-tauri-drag-region
+              >
+                <i
+                  className="size-1.5 shrink-0 animate-breathe rounded-full bg-current"
+                  aria-hidden="true"
+                />
+                <span className={cn(collapsed && 'sr-only')}>{t(($) => $.interact.active)}</span>
+              </output>
+              <Button
+                variant="secondary"
+                size="sm"
+                iconOnly={collapsed}
+                className={cn(
+                  'border-accent-line bg-accent-soft text-xs text-accent shadow-none focus-visible:-outline-offset-2',
+                  'enabled:hover:border-accent-line enabled:hover:bg-accent-soft enabled:hover:text-ink',
+                  !collapsed && 'px-2.5',
+                )}
+                aria-label={t(($) => $.interact.back)}
+                title={
+                  interactKey
+                    ? t(($) => $.interact.backKey, { key: interactKey })
+                    : t(($) => $.interact.back)
+                }
+                disabled={!native || busy || !onEndInteraction}
+                onClick={onEndInteraction}
+              >
+                <Icon name="gamepad" />
+                {!collapsed && t(($) => $.interact.back)}
+              </Button>
+            </span>
+          )}
           {/* One arrow both ways, so it keeps focus and turns as the toolbar folds. */}
           <Button
             variant="ghost"

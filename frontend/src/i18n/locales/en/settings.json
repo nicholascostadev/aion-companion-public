@@ -5,7 +5,8 @@
       "toggle_lock": "Lock / unlock (click-through)",
       "reset": "New fight (reset)",
       "copy_summary": "Copy summary",
-      "compact_strip": "Toggle compact strip"
+      "compact_strip": "Toggle compact strip",
+      "interact_overlays": "Interact with overlays"
     },
     "input": {
       "recording": "Press a shortcut…",
@@ -141,7 +142,8 @@
   "hotkeysSection": {
     "title": "Global shortcuts",
     "description": "Active while the game is focused. Backspace clears one.",
-    "required": "Required."
+    "required": "Required.",
+    "interactHint": "Frees the cursor over the in-game windows, even over the game’s menus. Press again to return to AION."
   },
   "library": {
     "title": "Local library",

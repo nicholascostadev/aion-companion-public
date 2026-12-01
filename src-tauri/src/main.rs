@@ -21,6 +21,7 @@ mod gathering;
 mod github_cli;
 mod hit;
 mod instance;
+mod interaction;
 mod map_art;
 mod no_activate;
 mod offline;
@@ -181,6 +182,7 @@ fn main() {
             overlay::overlay_hide,
             overlay::overlay_workspace,
             overlay::overlay_quit,
+            overlay::overlay_interact_end,
             overlay::trackers_ready,
             overlay::trackers_show,
             overlay::trackers_hide,

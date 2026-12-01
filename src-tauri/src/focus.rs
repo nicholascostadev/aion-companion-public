@@ -12,38 +12,106 @@ pub const PANELS: usize = 3;
 /// details. The top menu stays, and its meter button brings them back.
 const MENU_HIDES: [bool; PANELS] = [true, false, true];
 
+/// The game's own windows as every in-game overlay steps aside for them: whether one is open
+/// (settled by `MenuSettle`) and which opening it is, so a show made over one opening never
+/// carries over to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GameMenu {
+    open: bool,
+    /// Counts the openings; the one in progress while `open`.
+    session: u64,
+    /// The user is interacting with the overlays (`interaction`): nothing steps aside.
+    interacting: bool,
+}
+impl GameMenu {
+    /// A game window is open. Alerts hold game reminders back over it in any mode.
+    pub fn open(self) -> bool {
+        self.open
+    }
+    /// Whether the in-game overlays step aside now: a game window is open and the user is
+    /// not interacting with the overlays.
+    pub fn hides(self) -> bool {
+        self.open && !self.interacting
+    }
+    /// The game opened or closed its windows. Returns whether anything changed.
+    pub fn set(&mut self, open: bool) -> bool {
+        if open == self.open {
+            return false;
+        }
+        if open {
+            self.session += 1;
+        }
+        self.open = open;
+        true
+    }
+}
+
+/// One overlay's exemption from stepping aside: the user asked for it while a game window
+/// was open, so it stays over that window until the game returns to play. The request itself
+/// is kept apart, so stepping aside never changes what the user asked for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MenuPass(Option<u64>);
+impl MenuPass {
+    /// The user asked for the overlay now: over an open game window it stays up until play.
+    pub fn grant(&mut self, menu: GameMenu) {
+        if menu.open {
+            self.0 = Some(menu.session);
+        }
+    }
+    /// Whether the overlay steps aside for the game's windows now.
+    pub fn hides(self, menu: GameMenu) -> bool {
+        menu.hides() && self.0 != Some(menu.session)
+    }
+}
+
 #[derive(Default)]
 pub struct Visibility {
     pub requested: [bool; PANELS],
     pub active: bool,
     pub game_focused: bool,
-    /// The game shows one of its own windows (`GameUiReader`), so the meter steps aside.
-    pub game_menu: bool,
-    /// The meter was asked for while that window was open: it stays until the game returns
-    /// to play.
-    shown_over_menu: bool,
+    /// The game shows one of its own windows (`GameUiReader`), so the overlays step aside.
+    pub menu: GameMenu,
+    /// The meter or its details were asked for while that window was open: both stay until
+    /// the game returns to play.
+    meter_pass: MenuPass,
+    /// The same for the tracker surface, whose request `overlay` keeps.
+    trackers_pass: MenuPass,
+    /// "Interact with overlays": while on, nothing steps aside for a game window.
+    pub interaction: crate::interaction::Interaction,
 }
 impl Visibility {
+    /// The game's windows as the overlays step aside for them, with the interaction mode.
+    pub fn menu(&self) -> GameMenu {
+        GameMenu {
+            interacting: self.interaction.active(),
+            ..self.menu
+        }
+    }
     /// The user wants this panel: requested, and not stepping aside for a game window.
     pub fn wanted(&self, index: usize) -> bool {
-        self.requested[index] && !(MENU_HIDES[index] && self.game_menu && !self.shown_over_menu)
+        self.requested[index] && !(MENU_HIDES[index] && self.meter_pass.hides(self.menu()))
     }
     /// A panel was asked for or dismissed. Asking for the meter or its details over an open
     /// game window shows them anyway, until the game returns to play.
     pub fn request(&mut self, index: usize, visible: bool) {
         self.requested[index] = visible;
-        if visible && MENU_HIDES[index] && self.game_menu {
-            self.shown_over_menu = true;
+        if visible && MENU_HIDES[index] {
+            self.meter_pass.grant(self.menu);
         }
+    }
+    /// The tracker surface was asked for: over an open game window it shows anyway, until
+    /// the game returns to play.
+    pub fn request_trackers(&mut self) {
+        self.trackers_pass.grant(self.menu);
+    }
+    /// Whether the requested tracker surface steps aside for a game window now. Arranging
+    /// never does: it is how bars are dragged, which needs the cursor a game window shows.
+    pub fn trackers_hidden(&self, editing: bool) -> bool {
+        !editing && self.trackers_pass.hides(self.menu())
     }
     /// The game opened or closed its own windows. Returns whether anything changed.
     pub fn set_game_menu(&mut self, open: bool) -> bool {
-        let before = (self.game_menu, self.shown_over_menu);
-        self.game_menu = open;
-        if !open {
-            self.shown_over_menu = false;
-        }
-        before != (self.game_menu, self.shown_over_menu)
+        self.menu.set(open)
     }
     pub fn observe(&mut self, target: Target) -> bool {
         let previous = (self.active, self.game_focused);
@@ -544,6 +612,54 @@ mod tests {
         assert!(!state.visible(0));
     }
     #[test]
+    fn a_show_over_a_game_window_lasts_only_for_that_window() {
+        let mut menu = GameMenu::default();
+        let mut pass = MenuPass::default();
+        // Asked for during play: nothing to exempt from.
+        pass.grant(menu);
+        assert!(!pass.hides(menu));
+        assert!(menu.set(true));
+        assert!(pass.hides(menu));
+        pass.grant(menu);
+        assert!(!pass.hides(menu));
+        // Settling the same state again changes nothing and keeps the pass.
+        assert!(!menu.set(true));
+        assert!(!pass.hides(menu));
+        // Play resumes and the next game window opens, however quickly: hidden again, even
+        // when nobody saw the game in play in between.
+        assert!(menu.set(false));
+        assert!(!pass.hides(menu));
+        assert!(menu.set(true));
+        assert!(pass.hides(menu));
+        // Another overlay's pass is its own.
+        let other = MenuPass::default();
+        pass.grant(menu);
+        assert!(other.hides(menu) && !pass.hides(menu));
+    }
+    #[test]
+    fn trackers_step_aside_unless_shown_over_the_window_or_arranged() {
+        let mut state = Visibility::default();
+        state.observe(Target::Game);
+        assert!(!state.trackers_hidden(false));
+        state.set_game_menu(true);
+        assert!(state.trackers_hidden(false));
+        // Arranging needs the cursor the game window shows: it never steps aside.
+        assert!(!state.trackers_hidden(true));
+        // The meter's own show does not bring the trackers back, nor the reverse.
+        state.requested[0] = true;
+        state.request(0, true);
+        assert!(state.visible(0) && state.trackers_hidden(false));
+        state.set_game_menu(false);
+        state.set_game_menu(true);
+        state.request_trackers();
+        assert!(!state.trackers_hidden(false) && !state.visible(0));
+        // Back to play and into the next window: hidden again.
+        state.set_game_menu(false);
+        assert!(!state.trackers_hidden(false));
+        state.set_game_menu(true);
+        assert!(state.trackers_hidden(false));
+    }
+    #[test]
     fn overlay_interactions_preserve_game_context_but_cannot_start_it() {
         let mut state = Visibility {
             requested: [true, true, true],
@@ -579,5 +695,41 @@ mod tests {
         assert!(state.visible(2));
         state.observe(Target::Other);
         assert!(!state.visible(2));
+    }
+    #[test]
+    fn interacting_shows_requested_panels_over_a_game_window_only_while_it_lasts() {
+        let mut state = Visibility {
+            requested: [true, true, false],
+            ..Default::default()
+        };
+        state.observe(Target::Game);
+        // The Esc menu, or Alt read as one by an administrator game.
+        state.set_game_menu(true);
+        assert!(!state.visible(0) && state.trackers_hidden(false));
+        // The shortcut lends the bar the foreground: the meter and trackers come back, the
+        // details the user closed stay closed, and alerts still see the game window.
+        state.interaction.begin(None);
+        state.observe(Target::Overlay);
+        assert!(state.visible(0) && state.visible(1) && !state.visible(2));
+        assert!(!state.trackers_hidden(false));
+        assert!(state.menu().open() && !state.menu().hides());
+        // Closing the meter during the mode is a choice like any other.
+        state.request(0, false);
+        assert!(!state.visible(0));
+        state.request(0, true);
+        assert!(state.visible(0));
+        // A show during the mode is a show over the game window, kept until play resumes.
+        state.interaction.end(true);
+        state.observe(Target::Game);
+        assert!(state.visible(0) && state.trackers_hidden(false));
+        state.set_game_menu(false);
+        state.set_game_menu(true);
+        assert!(!state.visible(0));
+        // Normal play: nothing was hidden, so nothing changes.
+        state.set_game_menu(false);
+        state.interaction.begin(None);
+        assert!(state.visible(0) && !state.trackers_hidden(false));
+        state.interaction.end(true);
+        assert!(state.visible(0));
     }
 }

@@ -5,7 +5,8 @@
       "toggle_lock": "Travar / destravar (clique atravessa)",
       "reset": "Nova luta (reiniciar)",
       "copy_summary": "Copiar resumo",
-      "compact_strip": "Alternar faixa compacta"
+      "compact_strip": "Alternar faixa compacta",
+      "interact_overlays": "Interagir com as sobreposições"
     },
     "input": {
       "recording": "Pressione um atalho…",
@@ -143,7 +144,8 @@
   "hotkeysSection": {
     "title": "Atalhos globais",
     "description": "Ativos enquanto o jogo está em foco. Backspace limpa um atalho.",
-    "required": "Obrigatório."
+    "required": "Obrigatório.",
+    "interactHint": "Libera o cursor sobre as janelas no jogo, mesmo sobre os menus do jogo. Pressione de novo para voltar ao AION."
   },
   "library": {
     "title": "Biblioteca local",

@@ -479,7 +479,13 @@ export function SettingsPanel({
           key={action}
           label={hotkeyLabel(t, action)}
           error={e[`hotkeys.${action}`]}
-          hint={action === 'toggle_lock' ? t(($) => $.hotkeysSection.required) : undefined}
+          hint={
+            action === 'toggle_lock'
+              ? t(($) => $.hotkeysSection.required)
+              : action === 'interact_overlays'
+                ? t(($) => $.hotkeysSection.interactHint)
+                : undefined
+          }
         >
           {(id) => (
             <HotkeyInput

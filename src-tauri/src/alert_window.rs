@@ -1,11 +1,12 @@
 //! Alert popup: a borderless, transparent, no-activate window that shows fresh alert
 //! deliveries over the game. It follows the overlay focus rule (only while AION or one of
-//! our overlays over it is focused), never takes focus, and expires each delivery
-//! `TTL_MS` after it fired so nothing stale replays after alt-tabbing back. The one
-//! exception is "maintenance complete" (`recovery`), which exists for when AION is closed:
-//! outside the game the popup presents only those, still without activating. Development
-//! builds also present explicit test previews there, so the Dev test toast is visible from
-//! the workspace.
+//! our overlays over it is focused, and not while the game shows one of its own windows),
+//! never takes focus, and expires each delivery `TTL_MS` after it fired so nothing stale
+//! replays after alt-tabbing back or closing the game window. The one exception is
+//! "maintenance complete" (`recovery`), which exists for when AION is closed: outside the
+//! game, and over its windows, the popup presents only those, still without activating.
+//! Development builds also present explicit test previews there, so the Dev test toast is
+//! visible from the workspace. Sounds are played natively (`alerts`), never held back.
 use crate::game_window::{Build, CreateOnce};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -48,6 +49,8 @@ struct Inner {
     items: Vec<Value>,
     /// Whether the game context was active at the last focus heartbeat.
     active: bool,
+    /// Whether the game showed one of its own windows at the last focus heartbeat.
+    game_menu: bool,
     /// Ids and statuses last sent to the webview: `items` as the focus rule presents them.
     shown: Vec<(String, String)>,
     dismissed: VecDeque<String>,
@@ -134,19 +137,45 @@ fn shown_outside_game(item: &Value, development: bool) -> bool {
     }
 }
 
-/// The deliveries the window presents: all of them while the game context is active,
-/// otherwise only those meant for outside the game, so no game reminder leaks with them.
-fn presented(items: &[Value], active: bool) -> Vec<Value> {
+/// The deliveries the window presents: all of them while the game is played, otherwise
+/// (another app in front, or one of the game's own windows open) only those meant for outside
+/// the game, so no game reminder leaks with them. A reminder held back still expires on time.
+fn presented(items: &[Value], playing: bool) -> Vec<Value> {
     items
         .iter()
-        .filter(|item| active || outside_game(item))
+        .filter(|item| playing || outside_game(item))
         .cloned()
         .collect()
 }
 
+impl Inner {
+    /// The game is played: its context active and none of its own windows open.
+    fn playing(&self) -> bool {
+        self.active && !self.game_menu
+    }
+    fn presented(&self) -> Vec<Value> {
+        presented(&self.items, self.playing())
+    }
+    /// One focus heartbeat at `now`: expired deliveries leave, whether or not they were
+    /// presented, and the game's state is taken. Answers the list to send to the webview
+    /// when it changed, and how many deliveries are presented.
+    fn heartbeat(
+        &mut self,
+        active: bool,
+        game_menu: bool,
+        now: u64,
+    ) -> (Option<Vec<Value>>, usize) {
+        self.items.retain(|item| fresh(item, now));
+        self.active = active;
+        self.game_menu = game_menu;
+        let shown = changed_presentation(self);
+        (shown, self.presented().len())
+    }
+}
+
 /// The presented list when it differs from what the webview last received.
 fn changed_presentation(inner: &mut Inner) -> Option<Vec<Value>> {
-    let shown = presented(&inner.items, inner.active);
+    let shown = inner.presented();
     let next = ids(&shown);
     if next == inner.shown {
         return None;
@@ -320,8 +349,8 @@ fn save_drop(app: &AppHandle, _: &str, dropped: crate::window_positions::Dropped
 }
 
 /// Focus heartbeat (main thread): shows the popup while it presents fresh deliveries (any
-/// while the game context is active, only recovery ones (and Dev tests) outside it) and sizes
-/// it to them.
+/// while the game is played, only recovery ones (and Dev tests) outside it or over the game's
+/// own windows) and sizes it to them.
 pub fn sync(app: &AppHandle, active: bool) {
     let Some(state) = app.try_state::<AlertWindowState>() else {
         return;
@@ -329,15 +358,12 @@ pub fn sync(app: &AppHandle, active: bool) {
     let Some(window) = app.get_webview_window(LABEL) else {
         return;
     };
+    let game_menu = crate::overlay::game_menu(app).open();
     let (shown, count, resize) = {
         let Ok(mut inner) = state.0.lock() else {
             return;
         };
-        let now = now_ms();
-        inner.items.retain(|item| fresh(item, now));
-        inner.active = active;
-        let shown = changed_presentation(&mut inner);
-        let count = presented(&inner.items, active).len();
+        let (shown, count) = inner.heartbeat(active, game_menu, now_ms());
         let want = inner.ready && count > 0;
         let layout = Some((count.min(VISIBLE_CARDS), count > 1));
         let resize = want && inner.sized != layout;
@@ -401,7 +427,7 @@ pub fn alerts_popup_ready(app: AppHandle) -> Value {
     inner.ready = true;
     let now = now_ms();
     inner.items.retain(|item| fresh(item, now));
-    let shown = presented(&inner.items, inner.active);
+    let shown = inner.presented();
     inner.shown = ids(&shown);
     json!(shown)
 }
@@ -425,7 +451,7 @@ pub fn alerts_popup_dismiss(app: AppHandle, id: String) -> Result<(), String> {
                 inner.dismissed.pop_front();
             }
         }
-        let shown = presented(&inner.items, inner.active);
+        let shown = inner.presented();
         inner.shown = ids(&shown);
         shown
     };
@@ -542,6 +568,51 @@ mod tests {
         // Once those cards expire or are dismissed, nothing is presented outside the game.
         inner.items.retain(|i| !outside_game(i));
         assert_eq!(changed_presentation(&mut inner), Some(Vec::new()));
+    }
+    #[test]
+    fn a_game_window_holds_reminders_back_without_extending_their_life() {
+        let now = 1_000_000;
+        let mut reminder = delivery("festival:1", now, "delivered", true);
+        reminder["phase"] = json!("before");
+        let mut recovery = delivery("maintenance-complete:1", now + 4_000, "delivered", true);
+        recovery["phase"] = json!("recovery");
+        let mut inner = Inner {
+            items: admit(&[reminder, recovery], &VecDeque::new(), now),
+            ..Default::default()
+        };
+        let ids = |list: Option<Vec<Value>>| -> Option<Vec<String>> {
+            list.map(|items| {
+                items
+                    .iter()
+                    .map(|i| i["id"].as_str().unwrap().to_string())
+                    .collect()
+            })
+        };
+        // Played: both show.
+        let (shown, count) = inner.heartbeat(true, false, now + 4_000);
+        assert_eq!(count, 2);
+        assert_eq!(
+            ids(shown),
+            Some(vec!["festival:1".into(), "maintenance-complete:1".into()])
+        );
+        // The inventory opens: the reminder steps aside; maintenance complete, which shows
+        // even outside the game, stays.
+        let (shown, count) = inner.heartbeat(true, true, now + 2_000);
+        assert_eq!(count, 1);
+        assert_eq!(ids(shown), Some(vec!["maintenance-complete:1".into()]));
+        assert_eq!(inner.heartbeat(true, true, now + 3_000), (None, 1));
+        // Closed within its life, the reminder comes back for the time it has left.
+        let (shown, count) = inner.heartbeat(true, false, now + 5_000);
+        assert_eq!(count, 2);
+        assert!(shown.is_some());
+        // Held back past its life, it is gone for good when play resumes.
+        inner.heartbeat(true, true, now + 6_000);
+        assert_eq!(inner.heartbeat(true, true, now + TTL_MS), (None, 1));
+        assert_eq!(inner.heartbeat(true, false, now + TTL_MS + 500), (None, 1));
+        assert_eq!(
+            ids(Some(inner.items.clone())),
+            Some(vec!["maintenance-complete:1".into()])
+        );
     }
     #[test]
     fn bounds_to_the_newest_and_sizes_by_visible_cards() {

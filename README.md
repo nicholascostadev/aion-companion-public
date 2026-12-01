@@ -100,13 +100,14 @@ connects on its own.
 
 ### Default shortcuts
 
-| Shortcut      | Action                |
-| ------------- | --------------------- |
-| Ctrl+Shift+F9 | Show/hide DPS         |
-| Ctrl+Shift+F8 | Lock/unlock the meter |
-| Ctrl+Shift+F6 | Reset encounter       |
-| Ctrl+Shift+F5 | Copy summary          |
-| Ctrl+Shift+F4 | Compact strip         |
+| Shortcut       | Action                 |
+| -------------- | ---------------------- |
+| Ctrl+Shift+F9  | Show/hide DPS          |
+| Ctrl+Shift+F8  | Lock/unlock the meter  |
+| Ctrl+Shift+F6  | Reset encounter        |
+| Ctrl+Shift+F5  | Copy summary           |
+| Ctrl+Shift+F4  | Compact strip          |
+| Ctrl+Shift+F10 | Interact with overlays |
 
 Shortcuts can be changed in Settings.
 
