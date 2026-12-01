@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
 pub(super) enum Update {
-    Reset(u64),
+    Reset { now: u64, same_game: bool },
     Observe {
         server: Option<u16>,
         events: Vec<CombatEvent>,
@@ -34,7 +34,7 @@ pub(super) fn flush(shared: &Mutex<Shared>) -> Result<(), String> {
     );
     for update in updates {
         match update {
-            Update::Reset(now) => alerts.reset_session(now),
+            Update::Reset { now, same_game } => alerts.reset_connection(now, same_game),
             Update::Observe {
                 server,
                 events,

@@ -406,7 +406,7 @@ fn run_continuously(
             let now = state.now();
             state.offline.finish("capture_error", now);
             state.archive()?;
-            state.offline.reset_connection(now);
+            state.offline.reset_connection(now, false);
             let pets = state.pets.clone();
             state.entities = Entities::default();
             state.clear_odyle();
@@ -728,7 +728,7 @@ impl LiveCapture {
             let mut offline = std::mem::take(&mut state.offline);
             let pets = std::mem::take(&mut state.pets);
             let world_motion = std::mem::take(&mut state.world_motion);
-            offline.reset_connection(state.now());
+            offline.reset_connection(state.now(), false);
             *state = Shared {
                 running: true,
                 phase: "starting".into(),
@@ -1597,7 +1597,7 @@ mod tests {
             .lock()
             .unwrap()
             .offline
-            .reset_connection(90_000);
+            .reset_connection(90_000, false);
         assert_eq!(phase(), "unknown");
         assert!(preparing());
         receive(vec![dungeon(600011, 1)], 100_000);
@@ -1606,7 +1606,7 @@ mod tests {
         let mut roster = fixture("group-roster-lobby.hex");
         let size = usize::from(roster[6]);
         roster[8 + size..12 + size].fill(0);
-        capture.shared.lock().unwrap().offline.reset_connection(110_000);
+        capture.shared.lock().unwrap().offline.reset_connection(110_000, false);
         capture.shared.lock().unwrap().entities.observe(&roster).unwrap();
         let group = capture.group_snapshot().unwrap();
         assert_eq!(group["room"], true);
@@ -1799,7 +1799,7 @@ mod tests {
         // The previous character's dead flag cannot suppress this character's death.
         die(state, 2, 3_000);
         assert_eq!(state.offline.deaths.latest().unwrap().at_ms, 1_003_000);
-        state.offline.reset_connection(4_000);
+        state.offline.reset_connection(4_000, false);
         assert!(state.offline.deaths.latest().is_none());
         die(state, 2, 5_000);
         assert_eq!(state.offline.deaths.latest().unwrap().at_ms, 1_005_000);

@@ -119,13 +119,17 @@ validated list updates the matching map/slot bindings; malformed lists cannot
 partially replace observations. This does not require standing near the boss.
 
 If a future spawn is first learned inside an enabled advance-reminder window,
-the reminder fires once immediately. Repeated lists cannot repeat that delivery;
-old saved observations and expired spawn times do not trigger catch-up alerts.
+the reminder fires once immediately and shows the time left when it fired.
+Repeated lists cannot repeat that delivery. Old saved observations and expired
+spawn times do not trigger catch-up alerts.
 An elapsed respawn countdown does not prove a boss is alive. Spawn sightings are
 shown as current for at most two minutes; older sightings remain historical.
 
 Observations are isolated by server and connection session while identity is
-unknown. Starting capture after a spawn cannot reconstruct its missing record.
+unknown. A connection change within the same game process, including a dungeon
+transfer, keeps the last detected server and its known timers. A field-boss
+countdown still needs an observation for each new spawn. Starting capture after
+a spawn cannot reconstruct its missing record.
 Calendar schedules follow IANA daylight-saving rules: nonexistent local opening
 times are skipped and a repeated local opening time fires once. A suspended app
 does not replay notifications more than 30 seconds late.
