@@ -974,6 +974,40 @@ declare module 'i18next' {
           readonly distance: "{{distance}} away";
           readonly distanceTitle: "Straight-line distance on the map from your current position, ignoring terrain and height";
         };
+        readonly farming: {
+          readonly all: "Compare all";
+          readonly allTitle: "Show every suggested spot on the map";
+          readonly area_one: "{{travel}} · best spot, {{count, number}} possible location";
+          readonly area_other: "{{travel}} · best spot, {{count, number}} possible locations";
+          readonly away: "{{distance}} away";
+          readonly close: "Hide best spots";
+          readonly count_one: "{{count, number}} possible location";
+          readonly count_other: "{{count, number}} possible locations";
+          readonly focusTitle: "Show this spot on the map";
+          readonly note: "Counts possible locations within {{radius}} of each spot's centre and estimates walking or wings from node heights in the game's map data. Cliffs, water and paths aren't known.";
+          readonly only: {
+            readonly foot: "No dense spot here needs wings.";
+            readonly unknown: "Node heights are missing here, so walking or wings can't be estimated.";
+            readonly wings: "Every dense spot here has big height changes.";
+          };
+          readonly show: "Best spots";
+          readonly showTitle: "Find where {{name}} is densest on this map, and whether walking or wings suit it";
+          readonly spread: "Heights vary by {{height}}";
+          readonly spreadTitle: "Difference between the highest and lowest listed node in this spot";
+          readonly spreadUnknown: "Height range unknown";
+          readonly title: "Best spots";
+          readonly travel: {
+            readonly foot: "On foot";
+            readonly unknown: "Walk or fly?";
+            readonly wings: "With wings";
+          };
+          readonly unavailable: "Too few possible locations of {{name}} on this map to compare spots";
+          readonly why: {
+            readonly foot: "Nodes sit at similar heights";
+            readonly unknown: "Some node heights are missing";
+            readonly wings: "Big height changes between nodes";
+          };
+        };
         readonly filter: {
           readonly all: "Show all";
           readonly allTitle: "Show every resource, on every map";

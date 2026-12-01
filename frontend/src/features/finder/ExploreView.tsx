@@ -24,6 +24,7 @@ import {
   useCaptureState,
 } from '../cubes/parts';
 import { hasCubeSpots } from '../cubes/spawns';
+import { FarmingButton, FarmingCard } from '../gathering/FarmingSpots';
 import { nearestSpots } from '../gathering/map';
 import { NearRow, SpotSummary as GatheringSpotSummary } from '../gathering/parts';
 import { ResourceFilter } from '../gathering/ResourceFilter';
@@ -155,7 +156,10 @@ export function ExploreView({
             animate={animate}
             className="h-[clamp(22rem,62vh,46rem)]"
           >
-            <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-end">
+            <div className="pointer-events-none absolute inset-x-2 bottom-2 flex flex-wrap items-end gap-2">
+              {/* The best spots of the one resource shown, beside any selection. */}
+              <FarmingButton state={map} />
+              <FarmingCard state={map} />
               {selection ? (
                 <div className="pointer-events-auto w-[min(22rem,100%)]">
                   {selection.kind === 'cube' ? (

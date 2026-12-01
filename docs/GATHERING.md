@@ -9,6 +9,23 @@ The workspace shares its map and camera with Hidden cubes; layer controls decide
 which locations are drawn. See [Explore](EXPLORE.md) for shared navigation and the
 in-game view, which mirrors these layer and resource choices.
 
+## Farming spots
+
+Show one resource in Gathering and choose **Best spots**. Select a suggestion
+to zoom into that area. Closing the suggestions in the overlay returns the map
+to following your character.
+
+Explore compares areas within 100 metres of a gathering location on the
+displayed map. The densest area for each travel estimate wins, with tighter
+groups breaking ties. Placements that share a map marker count once, and their
+individual elevations still contribute to the travel estimate.
+
+A height spread over 12 metres, or a rise over 6 metres between placements
+within 10 metres horizontally, suggests wings. Walking estimates require
+complete elevation data. These thresholds are heuristics based on gathering
+node heights. The catalogue has no terrain surface or route data, so a flat
+group may still sit above the local ground or behind an obstacle.
+
 ## Data and artwork
 
 `frontend/src/data/gathering-spawns.json` version 1 contains **5,401 placements**:

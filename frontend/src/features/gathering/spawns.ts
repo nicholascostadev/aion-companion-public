@@ -38,11 +38,20 @@ export interface GatheringResource {
   envIds: readonly number[];
 }
 
+/** Original world coordinates in centimetres, with elevation when listed. */
+export interface GatheringPlacement {
+  x: number;
+  y: number;
+  z?: number;
+}
+
 /** The possible locations of one resource on one map. */
 export interface ResourceSpots {
   resource: GatheringResource;
   /** Points merged into places (see `placesOf`), in file order. */
   places: Place[];
+  /** Original locations, including elevations of points that share a map marker. */
+  placements: readonly GatheringPlacement[];
   /** Points listed: the sum of its places' counts. */
   points: number;
 }
@@ -66,13 +75,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 
-/** `[x, y]` or `[x, y, z]` with finite x and y; anything else is skipped. */
-function pointOf(v: unknown): { x: number; y: number } | null {
+/** `[x, y]` or `[x, y, z]` with finite x and y; keep z only when finite. */
+function pointOf(v: unknown): GatheringPlacement | null {
   if (!Array.isArray(v) || v.length < 2) return null;
-  const [x, y] = v as unknown[];
-  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y)
-    ? { x, y }
-    : null;
+  const [x, y, z] = v as unknown[];
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y))
+    return null;
+  return typeof z === 'number' && Number.isFinite(z) ? { x, y, z } : { x, y };
 }
 
 const nameOf = (v: unknown): Record<UiLocale, string> | null => {
@@ -122,7 +131,7 @@ export function parseGatheringSpots(raw: unknown): GatheringCatalogue {
       continue;
     const mapId = entry.map_id;
     if (!atlasMap(mapId) || maps.has(mapId)) continue;
-    const points = new Map<string, SourcePoint[]>();
+    const points = new Map<string, (SourcePoint & GatheringPlacement)[]>();
     let ordinal = 0;
     for (const group of entry.groups) {
       if (!isRecord(group) || !Array.isArray(group.points) || !Array.isArray(group.env_object_ids))
@@ -141,6 +150,7 @@ export function parseGatheringSpots(raw: unknown): GatheringCatalogue {
       // Read after every resource is known, so a merged resource has all its ids.
       resource: resources.get(key)!,
       places: placesOf(list),
+      placements: list,
       points: list.length,
     }));
     if (!spots.length) continue;

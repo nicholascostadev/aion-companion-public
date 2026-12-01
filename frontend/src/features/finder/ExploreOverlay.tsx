@@ -29,6 +29,7 @@ import {
   nearestSpots,
   type FilterChoice,
 } from '../gathering/map';
+import { FarmingStrip } from '../gathering/FarmingSpots';
 import { SpotSummary as GatheringSpotSummary } from '../gathering/parts';
 import { gatheringResources } from '../gathering/spawns';
 import { FinderMap } from './FinderMap';
@@ -278,7 +279,9 @@ export function ExploreOverlay({
               {categories.map(({ category, resources }) => (
                 <optgroup key={category} label={tg(($) => $.categories[category])}>
                   <option value={`category:${category}`}>
-                    {tg(($) => $.filter.category, { category: tg(($) => $.categories[category]) })}
+                    {tg(($) => $.filter.category, {
+                      category: tg(($) => $.categories[category]),
+                    })}
                   </option>
                   {resources.map((r) => (
                     <option key={r.resource.key} value={`resource:${r.resource.key}`}>
@@ -288,6 +291,29 @@ export function ExploreOverlay({
                 </optgroup>
               ))}
             </Select>
+          )}
+          {showFilter && map.farmResource && (
+            <Chip
+              data-hit
+              size="xs"
+              pressed={map.farming !== null}
+              onPressedChange={(on) =>
+                on ? map.showFarming(map.farmable[0]?.travel ?? null) : map.clearFarming()
+              }
+              disabled={disabled || !map.farmable.length}
+              icon={<Icon name="target" size={12} />}
+              aria-label={tg(($) => $.farming.show)}
+              title={
+                map.farmable.length
+                  ? tg(($) => $.farming.showTitle, {
+                      name: map.farmResource.name[locale],
+                    })
+                  : tg(($) => $.farming.unavailable, {
+                      name: map.farmResource.name[locale],
+                    })
+              }
+              className="shrink-0 px-1.5"
+            />
           )}
         </div>
       )}
@@ -394,6 +420,8 @@ export function ExploreOverlay({
               onClose={map.clearSelection}
             />
           </div>
+        ) : map.farming ? (
+          <FarmingStrip state={map} />
         ) : !shownAny ? (
           <div className="flex min-w-0 flex-col">
             <b className="truncate text-xs font-semibold">
