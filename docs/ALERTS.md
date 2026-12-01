@@ -74,7 +74,9 @@ path as real notifications.
 Popup cards are 56 pixels tall, show a name and static reminder label, and expire
 after 10 seconds. The popup has only an individual Dismiss action, with no
 countdown, Snooze button or footer. Normal reminders appear only while AION or one of its
-companion overlays is focused and never activate a window. From the workspace,
+companion overlays is focused, and not while one of the game's own windows (Esc menu,
+inventory, market) is open; they never activate a window. A reminder held back still
+expires 10 seconds after it fired, and its sound is not held back. From the workspace,
 dismiss a reminder, snooze it for later, or skip a rule's next occurrence. Snoozing creates an
 independent reminder; it does not move the rule's regular schedule. Sound can
 continue while AION is unfocused if background sound is enabled. A preview from

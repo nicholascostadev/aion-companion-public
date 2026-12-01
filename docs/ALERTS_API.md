@@ -248,12 +248,13 @@ reminder receives a new delivery ID. Clearing history retains delivery claims.
 
 The native host uses `alert_window::present` for newly fired deliveries and
 `alert_window::replace` each tick to synchronize the exact active set. Popup
-visibility for normal reminders also requires the existing game-focus gate. A preview requested from
+visibility for normal reminders also requires the existing game-focus gate and no open game
+window (`focus::GameMenu`); a reminder held back still expires on time. A preview requested from
 the workspace can play sound there; its popup appears only if the user returns
 to AION during the 15-second lifetime. Nothing takes focus.
 
 Recovery deliveries use `rule_id="maintenance-complete"` and `phase="recovery"`;
-these can appear outside game focus. The local saved document adds a default-null
+these can appear outside game focus and over the game's own windows. The local saved document adds a default-null
 `maintenance_watch` timestamp and the config's two default-false flags, so existing
 version-1 files still load. Watch arming and once-only completion claims are persisted
 before sound or popup. Explicitly discovering an old completion does not arm it.

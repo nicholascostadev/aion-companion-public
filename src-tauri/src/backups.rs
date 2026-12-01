@@ -123,6 +123,7 @@ fn validate_hotkeys(archive: &Archive) -> Result<(), String> {
             "reset",
             "copy_summary",
             "compact_strip",
+            "interact_overlays",
         ] {
             if let Some(text) = settings["hotkeys"][key].as_str().filter(|s| !s.is_empty()) {
                 let key = text
@@ -293,5 +294,19 @@ mod tests {
             serde_json::to_vec(&settings).unwrap(),
         );
         assert!(validate_hotkeys(&archive).is_err());
+        // The interaction shortcut shares the same space.
+        settings["hotkeys"]["reset"] = "Ctrl+Shift+F6".into();
+        settings["hotkeys"]["interact_overlays"] = settings["hotkeys"]["toggle_overlay"].clone();
+        archive.files.insert(
+            "offline/settings.json".into(),
+            serde_json::to_vec(&settings).unwrap(),
+        );
+        assert!(validate_hotkeys(&archive).is_err());
+        settings["hotkeys"]["interact_overlays"] = "Ctrl+Shift+F10".into();
+        archive.files.insert(
+            "offline/settings.json".into(),
+            serde_json::to_vec(&settings).unwrap(),
+        );
+        assert!(validate_hotkeys(&archive).is_ok());
     }
 }

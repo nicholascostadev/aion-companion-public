@@ -49,6 +49,8 @@ export const lockDpsOverlay = (locked: boolean) =>
 export const hideDpsOverlay = () => invoke<void>('overlay_hide');
 export const openWorkspace = () => invoke<void>('overlay_workspace');
 export const quitOverlay = () => invoke<void>('overlay_quit');
+/** Ends "Interact with overlays" and gives AION the foreground back while ours holds it. */
+export const endInteraction = () => invoke<OverlayStatus>('overlay_interact_end');
 /** Moves the calling window with the pressed left mouse button; in-game windows move without taking focus from the game. */
 export const startWindowDrag = () => getCurrentWindow().startDragging();
 export const readGroupStatus = (): Promise<GroupStatus> =>

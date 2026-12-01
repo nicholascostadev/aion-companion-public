@@ -98,26 +98,40 @@ Launching with `--overlay` also requests the DPS meter. `--trackers` requests th
 arrange choice. `--timers` requests the activity timer panel. There are no capture
 start/stop buttons or stop shortcuts. Default shortcuts are:
 
-| Shortcut      | Action                |
-| ------------- | --------------------- |
-| Ctrl+Shift+F9 | Show/hide DPS         |
-| Ctrl+Shift+F8 | Lock/unlock the meter |
-| Ctrl+Shift+F6 | Reset encounter       |
-| Ctrl+Shift+F5 | Copy summary          |
-| Ctrl+Shift+F4 | Compact strip         |
+| Shortcut       | Action                 |
+| -------------- | ---------------------- |
+| Ctrl+Shift+F9  | Show/hide DPS          |
+| Ctrl+Shift+F8  | Lock/unlock the meter  |
+| Ctrl+Shift+F6  | Reset encounter        |
+| Ctrl+Shift+F5  | Copy summary           |
+| Ctrl+Shift+F4  | Compact strip          |
+| Ctrl+Shift+F10 | Interact with overlays |
 
 In-game action shortcuts respect game focus; visibility and recovery controls
 stay available.
 
-The DPS meter and its damage details step aside while a game window is open, such
-as the Esc menu, the inventory or the market, and come back once you are playing
-again. Closing a window opened from the menu keeps them hidden while the menu
-stays up. The top menu stays, and its DPS button, the tray and Show/hide DPS
-bring the meter back over a game window. The companion tells play from menus by
-the game's mouse cursor and never takes a key from the game. Holding Alt to free
-the cursor during play keeps the meter. When the game runs as administrator and
-the companion does not, Windows hides Alt from the companion, so holding Alt
-hides the meter until you release it.
+The in-game windows step aside while a game window is open, such as the Esc menu,
+the inventory or the market, and come back once you are playing again: the DPS
+meter and its damage details, the tracker bars, the pet radar, Timers, Explore, the
+character profile and alert popups. Closing a window opened from the menu keeps
+them hidden while the menu stays up. The top menu stays. Opening a window from it,
+the tray, a shortcut or another control shows that window over the game window
+until you are playing again; the next game window hides it again. Arranging the
+tracker bars keeps them up. Alert sounds still play; a popup held back by a game
+window still expires 10 seconds after its alert, and maintenance-complete popups
+still appear. The companion tells play from menus by the game's mouse cursor and
+never takes a key from the game. Holding Alt to free the cursor during play keeps
+the windows. When the game runs as administrator and the companion does not,
+Windows hides Alt from the companion, so holding Alt hides them until you release
+it.
+
+Press Ctrl+Shift+F10 to interact with overlays during play or while an AION menu is
+open. The Companion bar takes the foreground so the game releases the mouse. If the
+bar is closed, an open overlay takes the foreground. Open panels reappear for the
+duration of the interaction. Press the shortcut again or click Back to game on the
+bar to return control to AION. Clicking the game or switching apps also ends it.
+Change the shortcut in Settings → Hotkeys. On upgrade, the shortcut starts unset if
+another saved binding already uses Ctrl+Shift+F10.
 
 Reset encounter clears the current fight without stopping live
 collection. Reports can be saved while capture continues. The tray provides

@@ -128,15 +128,19 @@ pub fn pets_overlay_status(app: AppHandle) -> Value {
         .as_ref()
         .is_some_and(|w| w.is_visible().unwrap_or(false));
     let active = host(&app).game_active();
+    let menu = crate::overlay::game_menu(&app);
     radar(&app)
         .and_then(|radar| {
             radar.0.with(|life, _| {
                 json!({
-                    "requested": life.requested(),
+                    // Off while the radar steps aside for a game window, so a show brings it
+                    // back over that window; `game_menu` tells the two apart.
+                    "requested": life.requested_over(menu),
                     "visible": visible,
                     "ready": life.ready(),
                     "locked": life.locked(),
                     "game_active": active,
+                    "game_menu": menu.open(),
                     "regions": life.regions(),
                     "errors": life.errors(),
                 })

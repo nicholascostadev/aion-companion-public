@@ -27,7 +27,9 @@
 //!   itself; only the user's next click on it does.
 //! - **Restore.** Close, Escape and Alt+F4 hand the foreground back to the AION window it
 //!   was taken from, only while the profile still holds it and that window still belongs
-//!   to a running, unminimized AION. Hiding names drops the lease without restoring.
+//!   to a running, unminimized AION. Hiding names drops the lease without restoring. While
+//!   the user interacts with the overlays (`interaction`), a Close tries to hand the foreground
+//!   to the Companion bar or another visible panel, so the cursor stays available.
 
 use std::time::{Duration, Instant};
 

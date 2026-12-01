@@ -50,7 +50,7 @@ import { captureState } from '../lib/capture';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { DEFAULT_HOTKEYS } from '../lib/offlineNormalize';
-import { dpsRequested } from '../lib/overlayState';
+import { dpsRequested, trackersShown } from '../lib/overlayState';
 import { importCatalogue, readLog, readSummary } from '../services/offline';
 import type { LogId } from '../types/offline';
 import { onWorkspaceTab } from '../services/alerts';
@@ -373,7 +373,7 @@ export default function App() {
                 dps: dpsRequested(dps.overlay),
                 suspended: dps.overlay.focus_suppressed ?? false,
                 locked: dps.overlay.locked,
-                trackers: dps.overlay.trackers_requested ?? false,
+                trackers: trackersShown(dps.overlay),
                 timers: activityToggle(timers),
                 explore: activityToggle(exploreWindow),
                 onToggleDps: () => void dps.toggle(),
@@ -464,7 +464,7 @@ export default function App() {
               onOpenAlerts={() => setTab('alerts')}
               surface={{
                 known: dps.known,
-                requested: dps.overlay.trackers_requested ?? false,
+                requested: trackersShown(dps.overlay),
                 held: dps.overlay.focus_suppressed ?? false,
                 editing: dps.overlay.trackers_editing ?? false,
                 busy: dps.busy,

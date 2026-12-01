@@ -31,6 +31,7 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   'reset',
   'copy_summary',
   'compact_strip',
+  'interact_overlays',
 ];
 
 export const hotkeyLabel = (t: T, action: HotkeyAction) => t(($) => $.hotkeys.actions[action]);

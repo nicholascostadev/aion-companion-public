@@ -176,6 +176,9 @@ impl Host for TauriHost<'_> {
     fn pointer(&self, label: &str) -> Option<Pointer> {
         pointer(self.app, &self.app.get_webview_window(label)?)
     }
+    fn game_menu(&self) -> crate::focus::GameMenu {
+        crate::overlay::game_menu(self.app)
+    }
     fn build(&self, plan: &Build) -> Result<(), String> {
         build(self.app, plan).map(|_| ())
     }

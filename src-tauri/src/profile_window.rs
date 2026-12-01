@@ -289,7 +289,21 @@ fn run(_: &AppHandle, _: &tauri::WebviewWindow, _: Step) {}
 /// it was taken from, before the window hides.
 fn give_back(app: &AppHandle, window: &tauri::WebviewWindow) {
     let ours = foreground_is(window);
-    let Ok(Some(game)) = with(app, |_, s| s.lease.close(ours)) else {
+    let restore = with(app, |_, s| s.lease.close(ours));
+    // While the user interacts with the overlays, a Close can hand the foreground to
+    // another panel and keep the cursor available.
+    if ours {
+        if let Some(ok) = crate::overlay::keep_interaction_foreground(app) {
+            log(
+                if ok { "info" } else { "warn" },
+                &format!("Foreground kept on the overlays on Close while interacting: {ok}"),
+            );
+            if ok {
+                return;
+            }
+        }
+    }
+    let Ok(Some(game)) = restore else {
         return;
     };
     #[cfg(windows)]
@@ -327,12 +341,13 @@ fn status(app: &AppHandle, read: (u64, bool)) -> Result<Value, String> {
         .is_some_and(|w| w.is_visible().unwrap_or(false));
     let favorites = crate::profile_favorites::listed(app, hidden_names);
     let active = host(app).game_active();
+    let menu = crate::overlay::game_menu(app);
     with(app, |life, s| {
         let selection = s.selection.as_ref().map_or(
             Value::Null,
             |c| json!({"revision":c.revision,"server_id":c.server_id,"name":c.name}),
         );
-        json!({"requested":life.requested(),"visible":visible,"ready":life.ready(),"game_active":active,"hide_names":hidden_names,"selection":selection,"favorites":favorites,"favorites_max":crate::profile_favorites::MAX,"errors":life.errors(),"focus":{"state":s.lease.state().word(),"revision":s.lease.revision(),"cursor_released":s.lease.cursor_released}})
+        json!({"requested":life.requested_over(menu),"visible":visible,"ready":life.ready(),"game_active":active,"game_menu":menu.open(),"hide_names":hidden_names,"selection":selection,"favorites":favorites,"favorites_max":crate::profile_favorites::MAX,"errors":life.errors(),"focus":{"state":s.lease.state().word(),"revision":s.lease.revision(),"cursor_released":s.lease.cursor_released}})
     })
 }
 
@@ -477,9 +492,10 @@ mod tests {
             self.profile
                 .observe_names_hidden(&mut self.life, epoch, hidden)
         }
-        /// Whether focus sync shows the window.
+        /// Whether focus sync shows the window while the game is played.
         fn shown(&self, active: bool) -> bool {
-            self.life.wanted(&self.profile, active)
+            self.life
+                .wanted(&self.profile, active, crate::focus::GameMenu::default())
         }
     }
 

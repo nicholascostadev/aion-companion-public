@@ -29,6 +29,14 @@
   },
   "workspace": "Abrir espaço de trabalho",
   "quit": "Sair do Aion Companion",
+  "interact": {
+    "active": "Interagindo",
+    "hint": "As sobreposições estão com o cursor. Clique no jogo ou pressione {{key}} para voltar ao AION.",
+    "hintNoKey": "As sobreposições estão com o cursor. Clique no jogo para voltar ao AION.",
+    "back": "Voltar ao jogo",
+    "backKey": "Devolver o controle ao AION · {{key}}",
+    "denied": "O Windows manteve o AION na frente. Pressione {{key}} de novo."
+  },
   "collapse": "Recolher até o logotipo",
   "expand": "Expandir o menu"
 }

@@ -81,6 +81,7 @@ export default function MenuApp() {
           .then(() => controls.workspace())
       }
       onQuit={() => void controls.quit()}
+      onEndInteraction={() => void controls.endInteraction()}
       collapsed={collapsed}
       onCollapse={collapse}
       onFit={fit}

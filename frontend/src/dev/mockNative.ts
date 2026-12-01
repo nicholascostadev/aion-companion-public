@@ -193,6 +193,13 @@ const overlay: OverlayStatus = {
   row_regions: 0,
 };
 const setOverlay = (patch: Partial<OverlayStatus>) => Object.assign(overlay, patch);
+/**
+ * "Interact with overlays". `&interact` starts with it on, `&interact=denied` with Windows
+ * having refused the last press; Ctrl+Shift+F10 in any mock window toggles it like the native
+ * global shortcut, and the bar's Back to game ends it.
+ */
+const toggleInteraction = (on = !overlay.interacting) =>
+  setOverlay({ interacting: on, interact_denied: false });
 // Every lockable window starts unlocked and keeps the user's lock across hide and show.
 // The busy evening has already pressed Done on the tracker layer; a fresh run has not.
 let trackersDone = !FRESH;
@@ -382,7 +389,8 @@ const commands: Record<string, Handler> = {
   save_live_comparison: () => path('comparisons/live-comparison.json'),
 
   // Windows
-  overlay_status: () => overlay,
+  // The registered shortcut follows the saved setting, like the native one.
+  overlay_status: () => ({ ...overlay, interact_key: settings.hotkeys.interact_overlays }),
   overlay_ready: ok,
   menu_ready: ok,
   trackers_ready: ok,
@@ -394,6 +402,10 @@ const commands: Record<string, Handler> = {
   overlay_workspace: ok,
   overlay_take_keyboard: () => true,
   overlay_quit: ok,
+  overlay_interact_end: () => {
+    toggleInteraction(false);
+    return { ...overlay, interact_key: settings.hotkeys.interact_overlays };
+  },
   overlay_hit_regions: ({ regions }) => {
     overlay.row_regions = Array.isArray(regions) ? regions.length : 0;
     return overlay.row_regions;
@@ -643,6 +655,15 @@ export function install() {
   // `&locale=pt-BR` previews a window as if that language were saved.
   const locale = params.get('locale');
   if (locale) settings = { ...settings, locale: locale as OfflineSettings['locale'] };
+  const interact = params.get('interact');
+  if (interact !== null)
+    setOverlay(interact === 'denied' ? { interact_denied: true } : { interacting: true });
+  window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey && event.shiftKey && !event.altKey && event.key === 'F10') {
+      event.preventDefault();
+      toggleInteraction();
+    }
+  });
   const label =
     view === 'timers'
       ? ACTIVITY_NATIVE_LABELS.timers

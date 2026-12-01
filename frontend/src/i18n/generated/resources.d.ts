@@ -1663,6 +1663,14 @@ declare module 'i18next' {
         readonly hideExplore: "Hide Explore";
         readonly hideRadar: "Hide pet radar: nearby soul monsters and pins";
         readonly hideTimers: "Hide Timers";
+        readonly interact: {
+          readonly active: "Interacting";
+          readonly back: "Back to game";
+          readonly backKey: "Give control back to AION · {{key}}";
+          readonly denied: "Windows kept AION in front. Press {{key}} again.";
+          readonly hint: "The overlays have the cursor. Click the game or press {{key}} to return to AION.";
+          readonly hintNoKey: "The overlays have the cursor. Click the game to return to AION.";
+        };
         readonly label: "Aion Companion menu";
         readonly live: "Live ";
         readonly lock: "Lock DPS meter (click-through)";
@@ -3647,6 +3655,7 @@ declare module 'i18next' {
           readonly actions: {
             readonly compact_strip: "Toggle compact strip";
             readonly copy_summary: "Copy summary";
+            readonly interact_overlays: "Interact with overlays";
             readonly reset: "New fight (reset)";
             readonly toggle_lock: "Lock / unlock (click-through)";
             readonly toggle_overlay: "Show / hide DPS meter";
@@ -3661,6 +3670,7 @@ declare module 'i18next' {
         };
         readonly hotkeysSection: {
           readonly description: "Active while the game is focused. Backspace clears one.";
+          readonly interactHint: "Frees the cursor over the in-game windows, even over the game’s menus. Press again to return to AION.";
           readonly required: "Required.";
           readonly title: "Global shortcuts";
         };
