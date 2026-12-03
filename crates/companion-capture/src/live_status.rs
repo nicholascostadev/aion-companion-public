@@ -12,6 +12,8 @@ pub struct LiveStatus {
     /// The local character's Odyle energy. `null` unless the capture is running in
     /// phase `capturing` and a supported resource record was observed.
     pub odyle: Option<Odyle>,
+    /// The named local character of the current capture, independent of combat.
+    pub local_character: Option<LocalCharacter>,
     pub running: bool,
     /// `idle`, `starting`, `waiting_for_game`, `capturing`, `stopped` or `error`.
     pub phase: String,
@@ -41,6 +43,13 @@ pub struct LiveStatus {
     pub skill_labels: usize,
     /// Earlier fights still held in memory, oldest first.
     pub history: Vec<PastEncounter>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LocalCharacter {
+    pub name: String,
+    pub server_id: Option<u16>,
+    pub class: Option<String>,
 }
 
 /// The two absolute Odyle pools as the game last reported them.

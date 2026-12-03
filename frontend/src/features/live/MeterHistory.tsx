@@ -98,7 +98,9 @@ export function HistoryMenu({
       container={container}
       anchor={anchor}
       alignOffset={6}
-      className="max-h-42 w-[min(230px,calc(100vw-16px))]"
+      // Never taller than the room Base UI finds below the caption: a short meter window
+      // would otherwise lay the list (and its scroll limit) out past its bottom edge.
+      className="max-h-[min(--spacing(42),var(--available-height))] w-[min(230px,calc(100vw-16px))]"
       aria-label={t(($) => $.history.label)}
       data-hit-clip
     >

@@ -59,6 +59,16 @@ describe('live status normalisation', () => {
     });
   });
 
+  it('retains an observed character without optional identity details or fight rows', () => {
+    const base = { players: [], local_character: { name: 'Mossglow', server_id: -1 } };
+    expect(normalizeLiveStatus(base).local_character).toEqual({
+      name: 'Mossglow',
+      server_id: null,
+      class: null,
+    });
+    expect(normalizeLiveStatus({ local_character: { name: ' ' } }).local_character).toBeNull();
+  });
+
   it('reads a missing name_known from whether a name was observed', () => {
     const named = normalizeLiveStatus(firstPlayer({ name_known: undefined }));
     expect(named.players[0]).toMatchObject({ name: 'Mossglow', name_known: true });
@@ -84,6 +94,7 @@ describe('live status normalisation', () => {
     for (const value of [undefined, null, 'error', 42, []])
       expect(normalizeLiveStatus(value)).toStrictEqual({
         odyle: null,
+        local_character: null,
         running: false,
         phase: '',
         message: '',

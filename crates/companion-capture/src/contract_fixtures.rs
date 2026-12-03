@@ -438,6 +438,30 @@ fn live_status_serialises_to_its_contract_fixture() {
 }
 
 #[test]
+fn live_status_names_the_current_character_without_damage_or_a_party() {
+    let capture = LiveCapture::default();
+    capturing(&capture);
+    observe(&capture, &[named(22, TIDEWHISK.server, TIDEWHISK.name)]);
+    assert!(capture.live_status().unwrap().local_character.is_none());
+
+    observe(&capture, &[own_identity(11, &MOSSGLOW)]);
+    let status = capture.live_status().unwrap();
+    assert!(status.players.is_empty());
+    let character = status.local_character.unwrap();
+    assert_eq!(character.name, MOSSGLOW.name);
+    assert_eq!(character.server_id, Some(MOSSGLOW.server));
+    assert_eq!(character.class.as_deref(), Some("Gladiator"));
+
+    observe(&capture, &[own_identity(11, &CINDERVALE)]);
+    let switched = capture.live_status().unwrap().local_character.unwrap();
+    assert_eq!(switched.name, CINDERVALE.name);
+    assert_eq!(switched.class.as_deref(), Some("Ranger"));
+
+    capture.shared.lock().unwrap().phase = "waiting_for_game".into();
+    assert!(capture.live_status().unwrap().local_character.is_none());
+}
+
+#[test]
 fn group_status_serialises_to_its_contract_fixture() {
     let capture = group_scenario();
     let mut observed = capture.group_observed().unwrap();

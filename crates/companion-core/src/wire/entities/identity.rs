@@ -1,5 +1,5 @@
 //! Name bindings carried by masked self/player identity records.
-use super::{name_at, server_id, Entities};
+use super::{class_name, name_at, server_id, Entities};
 use crate::wire::{u32le, varint};
 
 struct Binding<'a> {
@@ -7,6 +7,7 @@ struct Binding<'a> {
     name: &'a str,
     local: bool,
     server: Option<u16>,
+    class: Option<&'static str>,
 }
 
 #[derive(Clone, Default)]
@@ -54,8 +55,8 @@ fn parse(frame: &[u8]) -> Result<Binding<'_>, &'static str> {
     if mask & 1 == 0 { return Err("name_not_present"); }
     let name = name_at(frame, at + 5).ok_or("invalid_or_truncated_name")?;
     let after = at + 6 + usize::from(frame[at + 5]);
-    if local {
-        server_id(frame.get(after..).ok_or("invalid_or_truncated_server")?)
+    let (server, class) = if local {
+        let server = server_id(frame.get(after..).ok_or("invalid_or_truncated_server")?)
             .ok_or("invalid_or_truncated_server")?;
         let mut code_at = after + 2;
         let code = u32le(frame, &mut code_at).map_err(|_| "invalid_or_truncated_class")?;
@@ -66,11 +67,27 @@ fn parse(frame: &[u8]) -> Result<Binding<'_>, &'static str> {
         code_at += 1;
         let level = u32le(frame, &mut code_at).map_err(|_| "invalid_or_truncated_level")?;
         if !(1..=200).contains(&level) { return Err("invalid_or_truncated_level"); }
-    }
-    Ok(Binding { id, name, local, server:local.then(||server_id(frame.get(after..)?)).flatten() })
+        (Some(server), class_name((code - 1) / 4))
+    } else {
+        (None, None)
+    };
+    Ok(Binding { id, name, local, server, class })
 }
 
 impl Entities {
+    fn bind_identity(&mut self, binding: Binding<'_>) {
+        self.register(binding.id, binding.name);
+        if binding.local {
+            if let Some(row) = self.row(binding.id) {
+                row.server_id = binding.server;
+                row.self_class = binding.class;
+            }
+            self.local = Some(binding.id);
+            self.local_identity_source = Some("self_record");
+            self.revision += 1;
+        }
+    }
+
     pub(super) fn resolve_attribute_identity(&mut self) {
         let evidence = &self.attribute_identity;
         if self.local.is_some() || evidence.conflicted || evidence.observations < 2 {
@@ -118,13 +135,7 @@ impl Entities {
                 .map(|byte| format!("{byte:02x}")).collect());
         }
         if let Some(binding) = read(frame) {
-            self.register(binding.id, binding.name);
-            if let Some(row)=self.row(binding.id){row.server_id=binding.server.or(row.server_id);}
-            if binding.local {
-                self.local = Some(binding.id);
-                self.local_identity_source = Some("self_record");
-                self.revision += 1;
-            }
+            self.bind_identity(binding);
         }
         // Identity records also appear inside non-combat notices. Require their full
         // server/class/level header, and reject conflicting identities in one notice.
@@ -150,15 +161,11 @@ impl Entities {
             }
         }
         if let Some((offset, binding)) = candidate {
-            self.register(binding.id, binding.name);
-            if let Some(row)=self.row(binding.id){row.server_id=binding.server.or(row.server_id);}
-            self.local = Some(binding.id);
-            self.local_identity_source = Some("self_record");
+            self.bind_identity(binding);
             self.self_records += 1;
             self.last_self_outcome = Some("accepted_embedded");
             self.last_self_header = Some(frame[offset..frame.len().min(offset + 160)]
                 .iter().map(|byte| format!("{byte:02x}")).collect());
-            self.revision += 1;
         }
     }
 }

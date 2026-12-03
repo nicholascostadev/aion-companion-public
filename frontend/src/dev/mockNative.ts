@@ -22,7 +22,7 @@ import {
   type ActivityWindowKind,
   type ActivityWindowStatus,
 } from '../types/activityWindows';
-import { ACCESS, FAILING, FRESH, LONG, NPCAP, PORTABLE, UPDATE } from './mockScenario';
+import { ACCESS, FAILING, FRESH, IDLE, LONG, NPCAP, PORTABLE, UPDATE } from './mockScenario';
 
 /*
  * DEV ONLY visual-testing harness. `main.tsx` installs it before React renders when the
@@ -139,7 +139,8 @@ const MOCK_DEATH_AT = Date.now() - 45_000;
 /** `offline_status`, or with `summary` the compact `offline_live_status`. */
 const offlineStatus = (summary = false) => ({
   settings,
-  report: FRESH ? null : summary ? combat.liveReportSummary() : combat.liveReport(),
+  // Idle is between fights: New fight left no live report yet.
+  report: FRESH || IDLE ? null : summary ? combat.liveReportSummary() : combat.liveReport(),
   library_count: combat.libraryCount(),
   trackers: trackers(),
   alerts: [],
@@ -157,12 +158,13 @@ const offlineStatus = (summary = false) => ({
     note: 'Mock data: no game traffic is read.',
   },
   error: null,
-  last_death: FRESH
-    ? null
-    : {
-        at_ms: MOCK_DEATH_AT,
-        last_hit: { name: 'Kaelith', server_id: 1101, class: 'Assassin', player: true },
-      },
+  last_death:
+    FRESH || IDLE
+      ? null
+      : {
+          at_ms: MOCK_DEATH_AT,
+          last_hit: { name: 'Kaelith', server_id: 1101, class: 'Assassin', player: true },
+        },
 });
 
 /* ---------- Windows ---------- */

@@ -573,6 +573,48 @@ describe('meter footer', () => {
   });
 });
 
+describe('idle meter', () => {
+  const between: LiveStatus = {
+    ...status,
+    duration_ms: 0,
+    events: 0,
+    local_character: { name: 'Mossglow', server_id: 2403, class: 'Gladiator' },
+  };
+
+  it('names who is playing in place of an empty ranking, the caption saying what it waits for', () => {
+    const onOpenProfile = vi.fn<(profile: { name: string; serverId: number }) => void>();
+    render(<Meter {...props({ status: between, offline: offline(null), onOpenProfile })} />);
+    const card = screen.getByRole('region', { name: 'Your character' });
+    expect(within(card).getByText('Mossglow')).toBeTruthy();
+    expect(within(card).getByText('Gladiator · South America')).toBeTruthy();
+    // No fight to rank, target or time: the caption and footer say "waiting" once.
+    expect(screen.queryByRole('list', { name: 'Players by damage' })).toBeNull();
+    expect(screen.queryByText('All targets')).toBeNull();
+    expect(screen.queryByText('0:00')).toBeNull();
+    expect(screen.getAllByText('Waiting for combat')).toHaveLength(1);
+    // The profile pebble stays clickable on the locked meter, with no row beneath it.
+    const link = within(card).getByRole('button', { name: "View Mossglow's character profile" });
+    expect(link.hasAttribute('data-hit')).toBe(true);
+    fireEvent.click(link);
+    expect(onOpenProfile).toHaveBeenCalledWith({ name: 'Mossglow', serverId: 2403 });
+    // The toolbar stays as it was.
+    expect(screen.getByRole('button', { name: 'New fight' })).toBeTruthy();
+  });
+
+  it('gives way to the ranking with the first hit', () => {
+    const view = render(<Meter {...props({ status: between, offline: offline(null) })} />);
+    view.rerender(<Meter {...props({ status: between, offline: offline(meterReport()) })} />);
+    expect(screen.queryByRole('region', { name: 'Your character' })).toBeNull();
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('keeps the plain waiting line until the character is identified', () => {
+    render(<Meter {...props({ offline: offline(null) })} />);
+    expect(screen.queryByRole('region', { name: 'Your character' })).toBeNull();
+    expect(screen.getByText('Waiting for combat…')).toBeTruthy();
+  });
+});
+
 describe('meter targets', () => {
   it('offers no target filter of its own: the scope is a setting', () => {
     const settings = { ...SETTINGS_FALLBACK, target_mode: 'all' as const };

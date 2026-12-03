@@ -19,6 +19,19 @@ const GLOBAL_SERVER = /^[12][1-5]\d\d$/;
 /** No separators, controls or URL syntax: a placeholder like `Player #12` is never a name. */
 const NAME = /^[^\s/\\?#%&+\p{Cc}]{1,32}$/u;
 
+/**
+ * The Global regions in sub-region digit order, as native names them for the official
+ * character page (`src-tauri/src/profile_identity.rs`: nae, naw, eu, la, as).
+ */
+export const GLOBAL_REGIONS = ['naEast', 'naWest', 'europe', 'southAmerica', 'asia'] as const;
+export type GlobalRegion = (typeof GLOBAL_REGIONS)[number];
+
+/** The Global region of a server id (its sub-region digit), or null outside the Global range. */
+export function globalRegion(serverId: number | null | undefined): GlobalRegion | null {
+  if (typeof serverId !== 'number' || !GLOBAL_SERVER.test(String(serverId))) return null;
+  return GLOBAL_REGIONS[Number(String(serverId)[1]) - 1] ?? null;
+}
+
 /** The profile to offer, or null when the name or server was not observed or is not Global. */
 export function shugoProfile(
   name: string | null | undefined,

@@ -13,6 +13,7 @@ pub use group_diagnostic::GroupDiagnostic;
 struct Entity {
     name: Option<String>,
     server_id: Option<u16>,
+    self_class: Option<&'static str>,
     spawned: bool,
     npc_id: Option<u32>,
     owner: Option<u32>,
@@ -140,6 +141,7 @@ impl Entities {
             if row.name.as_deref() != Some(name) {
                 row.name = Some(name.into());
                 row.server_id=None;
+                row.self_class = None;
                 self.revision += 1;
             }
         }
@@ -149,6 +151,10 @@ impl Entities {
     }
     pub fn local_server_id(&self) -> Option<u16> {
         self.server_id(self.local?)
+    }
+    /// The class carried by the current character's validated self record.
+    pub fn local_class(&self) -> Option<&'static str> {
+        self.rows.get(&self.local?)?.self_class
     }
     /// The server observed with the entity's name, or the one its verified roster
     /// member carries.

@@ -19,6 +19,7 @@ describe('mock overlay locks', () => {
     vi.stubGlobal('isTauri', undefined);
     vi.doMock('./mockScenario', () => ({
       FRESH: fresh,
+      IDLE: false,
       LONG: false,
       UPDATE: null,
       BACKUP: null,
@@ -107,6 +108,7 @@ describe('mock offline status detail', () => {
     vi.stubGlobal('isTauri', undefined);
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
+      IDLE: false,
       LONG: false,
       UPDATE: null,
       BACKUP: null,
@@ -158,6 +160,7 @@ describe('mock setup and portable updates', () => {
     vi.stubGlobal('isTauri', undefined);
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
+      IDLE: false,
       LONG: false,
       UPDATE: null,
       BACKUP: null,
@@ -295,6 +298,7 @@ describe('mock live and group status follow the native contract', () => {
     vi.stubGlobal('isTauri', undefined);
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
+      IDLE: false,
       LONG: false,
       STILL: false,
       RAID: false,

@@ -125,6 +125,13 @@ export interface OdyleBalance {
   observed_ms: number;
 }
 
+/** The current character's observed identity, independent of fight totals. */
+export interface LocalCharacter {
+  name: string;
+  server_id: number | null;
+  class: string | null;
+}
+
 /** The capture worker's counters, all ten together once it has published. */
 export interface CaptureCounters {
   adapters: number;
@@ -152,6 +159,8 @@ export interface PastEncounter {
 export interface LiveStatus {
   /** Captured Odyle energy; null while it is unknown. */
   odyle: OdyleBalance | null;
+  /** Null until observed. Older native versions can omit the field. */
+  local_character?: LocalCharacter | null;
   running: boolean;
   /** `idle`, `starting`, `waiting_for_game`, `capturing`, `stopped` or `error`. */
   phase: string;

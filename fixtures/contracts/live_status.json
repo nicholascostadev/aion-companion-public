@@ -11,6 +11,11 @@
       "id": 1
     }
   ],
+  "local_character": {
+    "class": "Gladiator",
+    "name": "Mossglow",
+    "server_id": 1304
+  },
   "local_known": true,
   "message": "Collecting independent player-skill damage. Session totals include idle time.",
   "named_entities": 4,

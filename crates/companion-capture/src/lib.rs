@@ -33,7 +33,9 @@ mod world_motion;
 #[cfg(test)]
 mod contract_fixtures;
 use group_status::GroupStatus;
-use live_status::{CaptureCounters, CaptureStats, LivePlayer, LiveStatus, Odyle, PastEncounter};
+use live_status::{
+    CaptureCounters, CaptureStats, LivePlayer, LiveStatus, LocalCharacter, Odyle, PastEncounter,
+};
 use storage_api::{flush as flush_storage, operation as storage_operation};
 /// Complete pre-serialized pet metadata for a JSON response; no owned object tree is built.
 pub fn pet_catalogue() -> &'static str {
@@ -177,6 +179,22 @@ impl Shared {
         let now = self.now();
         self.live_status_at(now)
     }
+    fn local_character(&self) -> Option<LocalCharacter> {
+        if !self.running || self.phase != "capturing" {
+            return None;
+        }
+        let sighting = self.entities.sighting(self.entities.local?);
+        let member = sighting.membership().member();
+        Some(LocalCharacter {
+            name: sighting.name?.to_owned(),
+            server_id: sighting.server_id.or_else(|| member?.server_id),
+            class: self
+                .entities
+                .local_class()
+                .or_else(|| member?.class.as_deref())
+                .map(str::to_owned),
+        })
+    }
     /// The `live_status` payload at capture clock `now` (milliseconds). It owns
     /// everything it carries, so callers serialise it after releasing capture state.
     fn live_status_at(&mut self, now: u64) -> LiveStatus {
@@ -240,6 +258,7 @@ impl Shared {
             odyle: self
                 .odyle
                 .filter(|_| self.running && self.phase == "capturing"),
+            local_character: self.local_character(),
             running: self.running,
             phase: self.phase.clone(),
             message: self.message.clone(),
