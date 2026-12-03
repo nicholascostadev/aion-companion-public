@@ -1465,6 +1465,16 @@ declare module 'i18next' {
           readonly hideMenu: "Hide DPS meter · the top menu shows it again";
           readonly history: "History";
           readonly historyTitle: "Current fight or a saved fight";
+          readonly idle: {
+            readonly label: "Your character";
+            readonly region: {
+              readonly asia: "Asia";
+              readonly europe: "Europe";
+              readonly naEast: "NA East";
+              readonly naWest: "NA West";
+              readonly southAmerica: "South America";
+            };
+          };
           readonly label: "Live DPS overlay";
           readonly lastDeath: {
             readonly dismiss: "Dismiss";

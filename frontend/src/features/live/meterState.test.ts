@@ -860,6 +860,50 @@ describe('privacy and controls', () => {
   });
 });
 
+describe('the idle character', () => {
+  const mossglow = { name: 'Mossglow', server_id: 1304, class: 'Elementalist' };
+  const between = (patch: Patch = {}) =>
+    input({ report: null, status: { ...capturing, local_character: mossglow }, ...patch });
+
+  it('names the identified character, its class and Global region before the first hit', () => {
+    expect(run(between()).idle).toEqual({
+      name: 'Mossglow',
+      class: 'Spiritmaster',
+      region: 'europe',
+      profile: { name: 'Mossglow', serverId: 1304 },
+    });
+  });
+
+  it('keeps an unobserved class and a regional server out of it', () => {
+    const regional = { ...mossglow, server_id: 1001, class: null };
+    expect(run(between({ status: { ...capturing, local_character: regional } })).idle).toEqual({
+      name: 'Mossglow',
+      class: null,
+      region: null,
+      profile: null,
+    });
+  });
+
+  it.each<[string, Patch]>([
+    ['during a fight', { report: meterReport() }],
+    ['once a boss is met', { report: meterReport({ players: [], targets: [boss('Kromede', 0)] }) }],
+    ['while names are hidden', { settings: { hide_names: true } }],
+    ['before native identifies the character', { status: capturing }],
+  ])('is not shown %s', (_, patch) => {
+    expect(run(between(patch)).idle).toBeNull();
+  });
+
+  it('waits for settings, which may hide names, when the named status arrives first', () => {
+    const early = between();
+    expect(run({ ...early, offline: null }).idle).toBeNull();
+    expect(run({ ...early, offline: { ...early.offline!, settings: null } }).idle).toBeNull();
+  });
+
+  it('is not shown on a saved fight', () => {
+    expect(run({ ...between(), ...savedFight() }, pin('fight-old')).idle).toBeNull();
+  });
+});
+
 describe('the state transitions', () => {
   it('return the same state when nothing changed, so a render can apply them freely', () => {
     const first = meterStart(preparing());

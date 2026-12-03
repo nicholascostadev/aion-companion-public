@@ -134,6 +134,16 @@
       "dps": "DPS",
       "dpsTitle": "Your live damage while the group prepares"
     },
+    "idle": {
+      "label": "Your character",
+      "region": {
+        "naEast": "NA East",
+        "naWest": "NA West",
+        "europe": "Europe",
+        "southAmerica": "South America",
+        "asia": "Asia"
+      }
+    },
     "lastDeath": {
       "label": "Your latest death",
       "lastHit": "Last hit",

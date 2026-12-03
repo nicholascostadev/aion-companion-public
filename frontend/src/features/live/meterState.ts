@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Formatters } from '../../i18n/formatters';
 import { useFormat, useTranslation, type Translate } from '../../i18n/provider';
 import { captureState, type CaptureState } from '../../lib/capture';
+import { canonicalClass } from '../../lib/gameArt';
+import { globalRegion, shugoProfile, type GlobalRegion, type ShugoProfile } from '../../lib/shugo';
 import { DEFAULT_HOTKEYS } from '../../lib/offlineNormalize';
 import { bossTargets, reportScope, targetMode } from '../../lib/targetScope';
 import type { GroupStatus, LiveStatus, OverlayStatus } from '../../types/companion';
@@ -144,6 +146,12 @@ export interface MeterShown {
   mine: boolean;
   /** You, named in the footer. */
   me: MeterPlayer | null;
+  /**
+   * The character playing now, shown in place of the empty ranking while the live meter
+   * waits for its first hit. Null during a fight, on a saved fight, while names are hidden
+   * and until native has identified the character.
+   */
+  idle: IdleCharacter | null;
   /** The fight Full details opens. */
   detailsId: string | null;
   /** The targets the shown damage was dealt to, and all of their names. */
@@ -167,6 +175,17 @@ export interface MeterShown {
   copied: boolean;
   canReset: boolean;
   odyle: LiveStatus['odyle'] | null;
+}
+
+/** The character the idle meter names: as native observed it, never guessed. */
+export interface IdleCharacter {
+  name: string;
+  /** Class name (the game's internal names mapped to their class); null when not observed. */
+  class: string | null;
+  /** The Global region of the server it was observed on; null when unknown or not Global. */
+  region: GlobalRegion | null;
+  /** The in-game profile it opens; null without a Global server. */
+  profile: ShugoProfile | null;
 }
 
 /**
@@ -386,6 +405,20 @@ export function meterShows(
         ? t(($) => $.overlay.empty.hitTarget)
         : tc(($) => $.capture.hint[capture]);
   const opacity = settings?.opacity ?? 1;
+  // Idle: the live ranking with nobody on it and no boss met. The character takes the empty
+  // list's place until the first hit; hidden names keep it private, as the rows do. Live
+  // status and settings poll apart, so it waits for settings to say names are shown.
+  const local = input.status.local_character ?? null;
+  const namesShown = settings !== null && !hideNames;
+  const idle =
+    !pinned && ranking && !bossMet && !model?.players.length && namesShown && local?.name
+      ? {
+          name: local.name,
+          class: canonicalClass(local.class) ?? local.class ?? null,
+          region: globalRegion(local.server_id),
+          profile: shugoProfile(local.name, local.server_id),
+        }
+      : null;
 
   return {
     sheet,
@@ -414,6 +447,7 @@ export function meterShows(
     viewingOther: focus.kind === 'player' && focus.id !== localId,
     mine: focus.kind === 'player' && focus.id === localId,
     me: model?.everyone.find((p) => p.local) ?? null,
+    idle,
     detailsId: pinned ?? model?.reportId ?? null,
     caption,
     // The boss bar already names its target; the caption then says what the meter counts

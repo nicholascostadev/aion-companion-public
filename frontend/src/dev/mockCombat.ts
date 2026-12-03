@@ -3,7 +3,7 @@ import liveContract from '../../../fixtures/contracts/live_status.json';
 import { logOutcome } from '../features/offline/libraryModel';
 import { normalizeGroupStatus } from '../lib/groupStatusNormalize';
 import { normalizeLiveStatus } from '../lib/liveStatusNormalize';
-import { FRESH, LONG, PREP, RAID } from './mockScenario';
+import { FRESH, IDLE, LONG, PREP, RAID } from './mockScenario';
 import type {
   CaptureCounters,
   CaptureStats,
@@ -1017,6 +1017,7 @@ export const quietLive = (phase: string, message: string, stats: CaptureStats): 
   roster_seen: false,
   party_members: 0,
   local_known: false,
+  local_character: null,
   party_only: live.partyOnly,
   auto_end: live.autoEnd,
   encounter: 1,
@@ -1025,9 +1026,25 @@ export const quietLive = (phase: string, message: string, stats: CaptureStats): 
   history: [],
 });
 
+/** Your character as native identifies it, the local hero of every mock fight. */
+const LOCAL_HERO = ROSTER.find((h) => h.local)!;
+const LOCAL_CHARACTER = {
+  name: LOCAL_HERO.name,
+  server_id: LOCAL_HERO.server_id,
+  class: LOCAL_HERO.class,
+};
+
 export function liveStatus(): LiveStatus {
   if (FRESH)
     return quietLive('waiting_for_game', 'Waiting for AION 2.', { ...NO_TRAFFIC, adapters: 1 });
+  if (IDLE)
+    // Between fights: capturing, your character identified, no damage since New fight.
+    return {
+      ...quietLive('capturing', 'Capturing combat from AION 2.', { ...NO_TRAFFIC, adapters: 1 }),
+      odyle: { base: 60, bonus: 1_210, observed_ms: Date.now() - 42_000 },
+      local_known: true,
+      local_character: LOCAL_CHARACTER,
+    };
   const value = liveReport() as {
     duration_ms: number;
     events: unknown[];
@@ -1101,6 +1118,7 @@ export function liveStatus(): LiveStatus {
     roster_seen: true,
     party_members: PARTY.length,
     local_known: true,
+    local_character: LOCAL_CHARACTER,
     party_only: live.partyOnly,
     auto_end: live.autoEnd,
     encounter: live.encounter,

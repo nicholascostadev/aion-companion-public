@@ -19,7 +19,7 @@ import type { BossStatus } from './bossStatus';
 import { HistoryMenu } from './MeterHistory';
 import { dpsFigure } from './meterModel';
 import { useMeterFit } from './meterFit';
-import type { Meter } from './meterState';
+import type { IdleCharacter, Meter } from './meterState';
 import { MeterViewSwitch } from './MeterViewSwitch';
 import { PreparationView } from './PreparationView';
 import { ProfileLink, type OpenProfile } from './ProfileLink';
@@ -95,6 +95,67 @@ function MeterBar({ fraction, lead }: { fraction: number; lead: boolean }) {
       aria-hidden="true"
       style={fillStyle('scale', fraction)}
     />
+  );
+}
+
+/**
+ * Who is playing, while the live meter waits for its first hit: the class emblem, the name
+ * with its profile pebble, and its class and Global region. The caption says what the meter
+ * waits for. It stands in the list's viewport as its content, so the window fits it as it
+ * fits rows, and the ranking replaces it with the first hit.
+ */
+function IdleCharacterCard({
+  idle,
+  hint,
+  openProfile,
+}: {
+  idle: IdleCharacter;
+  /** Capture's hint while it is not capturing; empty otherwise. */
+  hint: string;
+  openProfile: OpenProfile | undefined;
+}) {
+  const { t } = useTranslation('live');
+  // Class and region, as observed; the server's own name needs the official profile.
+  const { region } = idle;
+  const subtitle = [idle.class, region && t(($) => $.overlay.idle.region[region])]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <section
+      className="flex min-w-0 items-center gap-2.5 px-2.5 py-2"
+      aria-label={t(($) => $.overlay.idle.label)}
+      data-state="idle"
+      data-meter-content
+    >
+      <ClassIcon name={idle.class} size={28} solid />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 items-center gap-1">
+          <b
+            className="min-w-0 truncate text-md leading-5 font-semibold tracking-tight text-ink"
+            title={idle.name}
+            data-cell="name"
+          >
+            {idle.name}
+          </b>
+          {openProfile && idle.profile && (
+            <ProfileLink
+              profile={idle.profile}
+              label={t(($) => $.profile.open, { name: idle.name })}
+              onOpen={openProfile}
+              size="2xs"
+              className="-my-1"
+              hit
+            />
+          )}
+        </div>
+        {subtitle && (
+          <span className="truncate text-3xs text-ink-3" title={subtitle}>
+            {subtitle}
+          </span>
+        )}
+        {hint && <small className="text-3xs text-ink-3">{hint}</small>}
+      </div>
+    </section>
   );
 }
 
@@ -213,6 +274,7 @@ export function DpsOverlay({
     me,
     mine,
     death,
+    idle,
   } = meter;
   // Unlocked, the whole meter moves the window; locked, it stays where it is.
   const drag = useWindowDrag(locked ? undefined : onDrag);
@@ -445,33 +507,47 @@ export function DpsOverlay({
           <StatusDot live={live} className="size-1.5 text-current" />
         </span>
         {meter.preparing && <MeterViewSwitch view="dps" onChange={meter.chooseView} />}
-        {/* The elapsed time sits right beside the title, on the same baseline. */}
-        <span className="flex min-w-0 shrink-[4] items-baseline gap-1.5">
-          {meter.headline ? (
-            <b
-              className="min-w-0 truncate text-xs font-semibold text-ink"
-              title={caption.title || undefined}
-            >
-              {caption.text}
-            </b>
-          ) : (
-            <b
-              className="min-w-0 truncate text-xs font-semibold text-ink-2"
-              title={t(($) => $.overlay.outgoingTitle)}
-            >
-              {t(($) => $.overlay.damageDealt)}
-            </b>
-          )}
-          <span
+        {idle ? (
+          // Between fights there is no target or time to name: the caption says what the
+          // meter waits for (or capture's state), which the footer then leaves out.
+          <b
             className={cn(
-              'shrink-0 text-2xs font-semibold figures',
-              live ? 'text-ink' : 'text-ink-2',
+              'min-w-0 shrink-[4] truncate text-xs font-semibold',
+              live ? 'text-ink-2' : 'text-ink-3',
             )}
-            title={meter.durationTitle}
+            title={meter.stateLabel}
           >
-            {clock(model?.durationMs ?? 0)}
+            {context}
+          </b>
+        ) : (
+          /* The elapsed time sits right beside the title, on the same baseline. */
+          <span className="flex min-w-0 shrink-[4] items-baseline gap-1.5">
+            {meter.headline ? (
+              <b
+                className="min-w-0 truncate text-xs font-semibold text-ink"
+                title={caption.title || undefined}
+              >
+                {caption.text}
+              </b>
+            ) : (
+              <b
+                className="min-w-0 truncate text-xs font-semibold text-ink-2"
+                title={t(($) => $.overlay.outgoingTitle)}
+              >
+                {t(($) => $.overlay.damageDealt)}
+              </b>
+            )}
+            <span
+              className={cn(
+                'shrink-0 text-2xs font-semibold figures',
+                live ? 'text-ink' : 'text-ink-2',
+              )}
+              title={meter.durationTitle}
+            >
+              {clock(model?.durationMs ?? 0)}
+            </span>
           </span>
-        </span>
+        )}
         {meter.viewingOther && (
           <Chip
             size="xs"
@@ -807,167 +883,175 @@ export function DpsOverlay({
         data-meter-viewport
         data-hit-clip
       >
-        <ol
-          ref={listRef}
-          className="m-0 flow-root list-none px-1.5 pt-1"
-          aria-label={
-            ranking
-              ? t(($) => $.overlay.playersByDamage)
-              : player
-                ? t(($) => $.overlay.skillsOf, { name: player.name })
-                : t(($) => $.overlay.skillsOfPlayer)
-          }
-          data-meter-content
-        >
-          {ranking
-            ? model?.players.map((p, index) => (
-                <li key={p.id} className="mb-0.5 block" data-meter-row>
-                  {/* What slides when the ranking reorders: the button and the row it lies under. */}
-                  <div className="relative">
-                    {/* The row's button lies under its drawn row, so the profile link can follow
+        {idle ? (
+          <IdleCharacterCard idle={idle} hint={live ? '' : emptyHint} openProfile={openProfile} />
+        ) : (
+          <ol
+            ref={listRef}
+            className="m-0 flow-root list-none px-1.5 pt-1"
+            aria-label={
+              ranking
+                ? t(($) => $.overlay.playersByDamage)
+                : player
+                  ? t(($) => $.overlay.skillsOf, { name: player.name })
+                  : t(($) => $.overlay.skillsOfPlayer)
+            }
+            data-meter-content
+          >
+            {ranking
+              ? model?.players.map((p, index) => (
+                  <li key={p.id} className="mb-0.5 block" data-meter-row>
+                    {/* What slides when the ranking reorders: the button and the row it lies under. */}
+                    <div className="relative">
+                      {/* The row's button lies under its drawn row, so the profile link can follow
                     the name without sitting inside it: keyboard and screen readers use the
                     button, and a press anywhere on the drawn row opens the same skills. */}
-                    <Pressable
-                      className="absolute inset-0 rounded-sm"
-                      data-hit="row"
-                      aria-label={t(($) => $.overlay.skillsOf, { name: p.name })}
-                      onClick={() => meter.select({ kind: 'player', id: p.id })}
-                    />
-                    {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- pointer shortcut for the button beneath */}
-                    <div
-                      {...rowProps(true, p.color)}
-                      onClick={() => meter.select({ kind: 'player', id: p.id })}
-                    >
-                      {row({
-                        index,
-                        damage: p.damage,
-                        share: p.share,
-                        // Hidden names keep your own class private, as the text does.
-                        art: <ClassIcon name={p.class} size={22} solid />,
-                        name: p.name,
-                        title: p.title,
-                        tags: (
-                          <>
-                            {p.meTag && (
-                              <>
-                                {' '}
-                                {/* Capitals (ME, EU), trimmed to cap height and baseline so the
+                      <Pressable
+                        className="absolute inset-0 rounded-sm"
+                        data-hit="row"
+                        aria-label={t(($) => $.overlay.skillsOf, {
+                          name: p.name,
+                        })}
+                        onClick={() => meter.select({ kind: 'player', id: p.id })}
+                      />
+                      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- pointer shortcut for the button beneath */}
+                      <div
+                        {...rowProps(true, p.color)}
+                        onClick={() => meter.select({ kind: 'player', id: p.id })}
+                      >
+                        {row({
+                          index,
+                          damage: p.damage,
+                          share: p.share,
+                          // Hidden names keep your own class private, as the text does.
+                          art: <ClassIcon name={p.class} size={22} solid />,
+                          name: p.name,
+                          title: p.title,
+                          tags: (
+                            <>
+                              {p.meTag && (
+                                <>
+                                  {' '}
+                                  {/* Capitals (ME, EU), trimmed to cap height and baseline so the
                                 word sits in the middle of its box whatever the font's metrics. */}
-                                <span
-                                  className={cn(
-                                    nameTag,
-                                    'justify-center border-accent-line text-accent',
-                                  )}
-                                >
-                                  <span className="[text-box:trim-both_cap_alphabetic]">
-                                    {t(($) => $.names.meBadge)}
+                                  <span
+                                    className={cn(
+                                      nameTag,
+                                      'justify-center border-accent-line text-accent',
+                                    )}
+                                  >
+                                    <span className="[text-box:trim-both_cap_alphabetic]">
+                                      {t(($) => $.names.meBadge)}
+                                    </span>
                                   </span>
-                                </span>
-                              </>
-                            )}
-                            {/* Pulled into the name line's height, so a link never makes a row taller.
+                                </>
+                              )}
+                              {/* Pulled into the name line's height, so a link never makes a row taller.
                             No region of its own: the row's region beneath already takes its
                             clicks, so a long roster never spends native's few regions on links. */}
-                            {openProfile && p.profile && (
-                              <ProfileLink
-                                profile={p.profile}
-                                label={t(($) => $.profile.open, { name: p.name })}
-                                onOpen={openProfile}
-                                size="2xs"
-                                className="-my-1"
-                              />
-                            )}
-                            {/* Only deaths the game reported; none observed shows no badge. */}
-                            {p.deaths !== null && p.deaths > 0 && (
-                              <>
-                                {' '}
-                                <span
-                                  className={cn(nameTag, 'border-danger-line text-danger')}
-                                  data-cell="deaths"
-                                  title={t(($) => $.overlay.deaths, {
-                                    value: fmt.integer.format(p.deaths),
+                              {openProfile && p.profile && (
+                                <ProfileLink
+                                  profile={p.profile}
+                                  label={t(($) => $.profile.open, {
+                                    name: p.name,
                                   })}
-                                >
-                                  <Icon name="death" size={9} />
-                                  {fmt.integer.format(p.deaths)}
-                                </span>
-                              </>
-                            )}
-                          </>
-                        ),
-                        // Hidden names also hide every combat power, which could identify a player.
-                        // Every row has a power line; one never observed says so, never shows GS.
-                        detail: p.showsPower && (
-                          <span
-                            className={cn(
-                              figure,
-                              'text-3xs font-semibold',
-                              p.combatPower === null ? 'text-ink-3' : 'text-ink-2',
-                            )}
-                            data-cell="combat-power"
-                            title={
-                              p.combatPower === null
-                                ? t(($) => $.overlay.combatPowerUnknown)
-                                : t(($) => $.overlay.combatPower)
-                            }
-                          >
-                            {powerText(p.combatPower, 'compact', fmt)}{' '}
-                            <span className="text-4xs text-ink-3">
-                              {t(($) => $.overlay.combatPowerUnit)}
+                                  onOpen={openProfile}
+                                  size="2xs"
+                                  className="-my-1"
+                                />
+                              )}
+                              {/* Only deaths the game reported; none observed shows no badge. */}
+                              {p.deaths !== null && p.deaths > 0 && (
+                                <>
+                                  {' '}
+                                  <span
+                                    className={cn(nameTag, 'border-danger-line text-danger')}
+                                    data-cell="deaths"
+                                    title={t(($) => $.overlay.deaths, {
+                                      value: fmt.integer.format(p.deaths),
+                                    })}
+                                  >
+                                    <Icon name="death" size={9} />
+                                    {fmt.integer.format(p.deaths)}
+                                  </span>
+                                </>
+                              )}
+                            </>
+                          ),
+                          // Hidden names also hide every combat power, which could identify a player.
+                          // Every row has a power line; one never observed says so, never shows GS.
+                          detail: p.showsPower && (
+                            <span
+                              className={cn(
+                                figure,
+                                'text-3xs font-semibold',
+                                p.combatPower === null ? 'text-ink-3' : 'text-ink-2',
+                              )}
+                              data-cell="combat-power"
+                              title={
+                                p.combatPower === null
+                                  ? t(($) => $.overlay.combatPowerUnknown)
+                                  : t(($) => $.overlay.combatPower)
+                              }
+                            >
+                              {powerText(p.combatPower, 'compact', fmt)}{' '}
+                              <span className="text-4xs text-ink-3">
+                                {t(($) => $.overlay.combatPowerUnit)}
+                              </span>
                             </span>
-                          </span>
-                        ),
-                        figure: {
-                          value: dpsFigure(fmt, p.dps),
-                          cell: 'dps',
-                          title: dpsLabel,
-                        },
-                      })}
-                    </div>
-                  </div>
-                </li>
-              ))
-            : player?.skills.map((s, index) => {
-                const cells = row({
-                  index,
-                  damage: s.damage,
-                  share: s.share,
-                  art: <SkillIcon id={s.skillId} size={20} />,
-                  name: s.name,
-                  title: s.name,
-                  // A skill's own figure is its damage; native reports no per-skill DPS.
-                  figure: {
-                    value: fmt.compact.format(s.damage),
-                    cell: 'damage',
-                    title: t(($) => $.overlay.damage),
-                  },
-                });
-                return (
-                  <li key={s.id} className="mb-0.5 block" data-meter-row>
-                    {canDetail ? (
-                      <Pressable
-                        {...rowProps(true, skillColor)}
-                        data-hit="row"
-                        aria-label={t(($) => $.overlay.skillDetails, {
-                          name: s.name,
+                          ),
+                          figure: {
+                            value: dpsFigure(fmt, p.dps),
+                            cell: 'dps',
+                            title: dpsLabel,
+                          },
                         })}
-                        onClick={openDetails}
-                      >
-                        {cells}
-                      </Pressable>
-                    ) : (
-                      <div {...rowProps(false, skillColor)}>{cells}</div>
-                    )}
+                      </div>
+                    </div>
                   </li>
-                );
-              })}
-          {!rows.length && (
-            <li className="px-1.5 py-3 text-center text-ink-3">
-              {empty}
-              {emptyHint && <small className="mt-1 block text-3xs opacity-85">{emptyHint}</small>}
-            </li>
-          )}
-        </ol>
+                ))
+              : player?.skills.map((s, index) => {
+                  const cells = row({
+                    index,
+                    damage: s.damage,
+                    share: s.share,
+                    art: <SkillIcon id={s.skillId} size={20} />,
+                    name: s.name,
+                    title: s.name,
+                    // A skill's own figure is its damage; native reports no per-skill DPS.
+                    figure: {
+                      value: fmt.compact.format(s.damage),
+                      cell: 'damage',
+                      title: t(($) => $.overlay.damage),
+                    },
+                  });
+                  return (
+                    <li key={s.id} className="mb-0.5 block" data-meter-row>
+                      {canDetail ? (
+                        <Pressable
+                          {...rowProps(true, skillColor)}
+                          data-hit="row"
+                          aria-label={t(($) => $.overlay.skillDetails, {
+                            name: s.name,
+                          })}
+                          onClick={openDetails}
+                        >
+                          {cells}
+                        </Pressable>
+                      ) : (
+                        <div {...rowProps(false, skillColor)}>{cells}</div>
+                      )}
+                    </li>
+                  );
+                })}
+            {!rows.length && (
+              <li className="px-1.5 py-3 text-center text-ink-3">
+                {empty}
+                {emptyHint && <small className="mt-1 block text-3xs opacity-85">{emptyHint}</small>}
+              </li>
+            )}
+          </ol>
+        )}
       </div>
       <footer className="flex min-h-5.5 flex-none items-center gap-2 border-t border-line-soft bg-sunken/40 py-px pr-1.5 pl-2 text-3xs">
         {me && (
@@ -1004,7 +1088,7 @@ export function DpsOverlay({
         >
           {problem}
         </output>
-        {!problem && context && (
+        {!problem && context && !idle && (
           // Capture state and when this fight began; a problem takes the room instead.
           <span
             className={cn(

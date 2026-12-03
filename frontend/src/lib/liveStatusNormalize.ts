@@ -3,6 +3,7 @@ import type {
   CaptureStats,
   LivePlayer,
   LiveStatus,
+  LocalCharacter,
   OdyleBalance,
   PastEncounter,
 } from '../types/companion';
@@ -64,6 +65,13 @@ function odyle(value: unknown): OdyleBalance | null {
     : { base, bonus, observed_ms: observed };
 }
 
+function localCharacter(value: unknown): LocalCharacter | null {
+  const v = bag(value);
+  const name = str(v.name)?.trim();
+  if (!name) return null;
+  return { name, server_id: whole(v.server_id), class: str(v.class) };
+}
+
 function pastEncounter(value: unknown): PastEncounter | null {
   const v = bag(value);
   const id = whole(v.id);
@@ -122,6 +130,7 @@ export function normalizeLiveStatus(value: unknown): LiveStatus {
   const v = bag(value);
   return {
     odyle: odyle(v.odyle),
+    local_character: localCharacter(v.local_character),
     running: v.running === true,
     phase: str(v.phase) ?? '',
     message: str(v.message) ?? '',

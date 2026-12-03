@@ -37,8 +37,10 @@ export default function OverlayApp() {
   const nextAlerts = meterAlerts(alerts.dashboard, alerts.now(), NEXT_ALERT_HORIZON_MS);
   // The party room and run state: a dungeon group preparing for its run replaces the fight.
   const group = useGroup(native);
-  // Odyle energy arrives with each live status; a failed read leaves it unknown, not stale.
-  const status = capture.readFailed ? { ...capture.live, odyle: null } : capture.live;
+  // Clear session observations while live status is unavailable.
+  const status = capture.readFailed
+    ? { ...capture.live, odyle: null, local_character: null }
+    : capture.live;
   const settings = offline.status?.settings ?? null;
   const [actionError, setActionError] = useState('');
   // What the meter shows: the room, the strip or the fight, decided once for the meter and

@@ -8,6 +8,9 @@
  *   reports an error. Use it to check that nothing overflows.
  * - `?mock=still` is the busy evening with the character standing still: no fresh position,
  *   only the last observed one, so last-known maps and unknown distances can be checked.
+ * - `?mock=idle` is the busy evening between fights: capture is live and has identified your
+ *   character, but nobody has hit anything since the last New fight, so the meter shows its
+ *   idle view (your class emblem and name) with Odyle energy and no death shortcut.
  * - `?mock=raid` is the busy evening in a full 12-member raid room before the run starts, so
  *   the meter shows the party room at its largest roster, with fresh, old and unknown ready
  *   states side by side. `?mock=prep` is the same for a five-member party. Otherwise the busy
@@ -48,6 +51,8 @@ const scenario =
 export const FRESH = scenario === 'fresh';
 export const LONG = scenario === 'long';
 export const STILL = scenario === 'still';
+/** Capturing between fights: the character is known, the live report is empty. */
+export const IDLE = scenario === 'idle';
 export const RAID = scenario === 'raid';
 /** In a party room whose run has not started: the meter shows the room. */
 export const PREP = scenario === 'prep' || RAID;
