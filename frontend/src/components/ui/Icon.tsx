@@ -150,6 +150,7 @@ const icons = {
   trackers: Timer,
   group: Users,
   combatPower: Swords,
+  pvp: Swords,
   leader: Crown,
   check: Check,
   warning: TriangleAlert,

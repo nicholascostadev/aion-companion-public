@@ -8,10 +8,18 @@ import { OUTCOME_CAPABILITY } from '../features/offline/libraryModel';
 import { SaveBar } from '../features/offline/SettingsPanel';
 import { useSettingsDraft } from '../features/offline/settingsModel';
 import { TrackersPanel } from '../features/offline/TrackersPanel';
+import { PvpHistory } from '../features/pvp/PvpHistory';
+import { usePvpHistory } from '../hooks/usePvpHistory';
+import { runPvpAction } from '../services/pvp';
+import type { PvpActionName } from '../types/pvp';
 import { UpdateIndicator } from '../features/updates/UpdateIndicator';
 import { UPDATES_SECTION_ID } from '../features/updates/UpdatesPanel';
 import { SETUP_SECTION_ID } from '../features/setup/model';
-import { categoryOfSection, useSettingsCategory } from '../features/settings/categories';
+import {
+  categoryOfSection,
+  SETTINGS_SECTION_IDS,
+  useSettingsCategory,
+} from '../features/settings/categories';
 import { Notice } from '../components/ui/Feedback';
 import { Section } from '../components/ui/Panel';
 import { TabList, TabPanel, Tabs } from '../components/ui/Tabs';
@@ -69,6 +77,7 @@ const WORKSPACE_TABS = [
   'live',
   'logs',
   'compare',
+  'pvp',
   'trackers',
   'alerts',
   'pets',
@@ -93,6 +102,10 @@ const initialTab = (): WorkspaceTab => {
   if (isWorkspaceTab(asked)) return asked;
   return finderOfTab(asked) || EXPLORE_ALIASES.includes(asked) ? 'explore' : 'home';
 };
+/** `?tab=pvp&pvp=<id>` (previews and links) opens that saved PvP event. */
+const initialPvpEvent = () => new URLSearchParams(window.location.search).get('pvp');
+/** Another window asks for one saved PvP event as `pvp:<id>`. */
+const PVP_ROUTE = 'pvp:';
 const initialFocus = (): FinderFocus | null => {
   const layer = finderOfTab(askedTab());
   return layer ? { layer, request: 0 } : null;
@@ -124,6 +137,11 @@ export default function App() {
   const [exploreFocus, setExploreFocus] = useState<FinderFocus | null>(initialFocus);
   /** A workspace tab by name, or Explore by an earlier name (with a finder's layer shown). */
   const navigate = (next: string) => {
+    if (next.startsWith(PVP_ROUTE)) {
+      setTab('pvp');
+      pvpHistory.open(next.slice(PVP_ROUTE.length));
+      return;
+    }
     if (isWorkspaceTab(next)) return setTab(next);
     const layer = finderOfTab(next);
     if (!layer && !EXPLORE_ALIASES.includes(next)) return;
@@ -154,6 +172,27 @@ export default function App() {
     bossOnly,
   });
   const loadLog = useCallback((id: string) => readLog(id, bossOnly), [bossOnly]);
+  // PvP history reads while its tab shows, and again when the session adds an event.
+  const pvpStatus = offline.status?.pvp ?? null;
+  const pvpHistory = usePvpHistory(companion.native, {
+    shown: tab === 'pvp' && visible,
+    revision: `${pvpStatus?.recent[0]?.id ?? ''}:${pvpStatus ? pvpStatus.kills + pvpStatus.deaths + pvpStatus.assists : ''}`,
+  });
+  const [pvpError, setPvpError] = useState('');
+  const pvpAction = (action: PvpActionName) =>
+    void runPvpAction(action).then(
+      () => setPvpError(''),
+      (cause: unknown) => setPvpError(String(cause)),
+    );
+  // A link or preview naming one saved event opens it once.
+  const askedPvp = useRef(initialPvpEvent());
+  const { open: openPvp } = pvpHistory;
+  useEffect(() => {
+    const id = askedPvp.current;
+    if (!id) return;
+    askedPvp.current = null;
+    openPvp(id);
+  }, [openPvp]);
   // Going back to the list keeps the fight open; held here so it outlives the Logs tab. An
   // opened fight takes a wider page than the workspace column, for its skills and buffs.
   const [browsingLogs, setBrowsingLogs] = useState(false);
@@ -306,6 +345,11 @@ export default function App() {
       badge: library.fresh.length ? library.fresh.length : undefined,
     },
     { id: 'compare' as const, label: t(($) => $.tabs.compare) },
+    {
+      id: 'pvp' as const,
+      label: t(($) => $.tabs.pvp),
+      badge: pvpStatus?.active ? '•' : undefined,
+    },
     { id: 'trackers' as const, label: t(($) => $.tabs.trackers) },
     {
       id: 'alerts' as const,
@@ -456,6 +500,19 @@ export default function App() {
               initial={compareIds}
             />
           </TabPanel>
+          <TabPanel value="pvp">
+            {pvpError && <Notice tone="error">{pvpError}</Notice>}
+            <PvpHistory
+              native={companion.native}
+              status={pvpStatus}
+              enabled={settings ? settings.pvp_enabled : null}
+              hideNames={hideNames}
+              history={pvpHistory}
+              onAction={pvpAction}
+              onOpenSettings={() => openSection(SETTINGS_SECTION_IDS.pvp)}
+              onOpenProfile={openProfile}
+            />
+          </TabPanel>
           <TabPanel value="trackers">
             <TrackersPanel
               status={offline.status}
@@ -510,6 +567,7 @@ export default function App() {
               updates={updates}
               updateAccess={privateUpdates ? updateAccess : undefined}
               diagnostics={diagnostics}
+              {...(companion.native ? { onPvpAction: pvpAction } : {})}
             />
           </TabPanel>
           <TabPanel value="replay" keepMounted>

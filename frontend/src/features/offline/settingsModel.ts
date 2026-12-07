@@ -22,6 +22,9 @@ const RANGES: [keyof OfflineSettings, number, number, boolean][] = [
   ['scale', 0.75, 2, false],
   ['fade_after_seconds', 0, 600, true],
   ['fade_opacity', 0.05, 1, false],
+  ['pvp_max_rows', 3, 10, true],
+  ['pvp_retention_days', 1, 3650, true],
+  ['pvp_retention_mib', 1, 1_048_576, true],
 ];
 
 /** Hotkey actions in the order Settings lists them. */
@@ -32,6 +35,7 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   'copy_summary',
   'compact_strip',
   'interact_overlays',
+  'reset_farming',
 ];
 
 export const hotkeyLabel = (t: T, action: HotkeyAction) => t(($) => $.hotkeys.actions[action]);

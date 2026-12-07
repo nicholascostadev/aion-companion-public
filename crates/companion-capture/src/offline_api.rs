@@ -93,6 +93,7 @@ impl LiveCapture {
             "catalogue": {"skills": o.catalogue.skills.len(), "npcs": o.catalogue.npcs.len()},
             "capabilities": capabilities,
             "last_death": o.deaths.latest(),
+            "pvp": o.pvp.status(&o.settings, now),
             "error": o.storage.as_ref().and_then(|storage| storage.error()).or_else(|| o.persistence_error.clone()).or_else(|| o.error.clone())
         });
         drop(s);
@@ -156,8 +157,49 @@ impl LiveCapture {
             .lock()
             .map_err(|_| "Capture state unavailable")?;
         s.offline.settings = next.clone();
+        if next["pvp_enabled"] == false {
+            s.offline.clear_pvp(false);
+        }
         s.party_only = next["party_only"].as_bool().unwrap_or(false);
         Ok(next)
+    }
+
+    pub fn pvp_logs(&self, query: Value) -> Result<Value, String> {
+        self.shared.lock().map_err(|_| "Capture state unavailable")?
+            .offline.pvp.library.list(query)
+    }
+
+    pub fn pvp_log(&self, id: &str) -> Result<Value, String> {
+        let state = self.shared.lock().map_err(|_| "Capture state unavailable")?;
+        let offline = &state.offline;
+        let catalogue = offline.catalogue.clone();
+        let recent = offline.pvp.recent(id);
+        let path = recent.is_none().then(|| offline.pvp.library.path(id)).transpose()?;
+        drop(state);
+        if let Some(recent) = recent {
+            return Ok(recent.report(&catalogue));
+        }
+        let path = path.ok_or("PvP record unavailable")?;
+        Ok(offline::pvp_library::Record::read(&path, id)?.report(&catalogue))
+    }
+
+    pub fn pvp_log_delete(&self, ids: &[String]) -> Result<usize, String> {
+        crate::storage_operation(&self.shared, |state| state.offline.delete_pvp(ids), false)
+    }
+
+    pub fn pvp_action(&self, action: &str) -> Result<Value, String> {
+        let mut state = self.shared.lock().map_err(|_| "Capture state unavailable")?;
+        let now = state.now();
+        let offline = &mut state.offline;
+        match action {
+            "clear" => offline.clear_pvp(true),
+            "reset_farming" => offline.pvp.reset_farming(now),
+            _ => return Err("Unknown PvP action".into()),
+        }
+        let status = offline.pvp.status(&offline.settings, now);
+        drop(state);
+        crate::flush_storage(&self.shared, false)?;
+        Ok(status)
     }
     pub fn offline_positions(&self, preset_id: &str, positions: Value) -> Result<Value, String> {
         let _transaction = self

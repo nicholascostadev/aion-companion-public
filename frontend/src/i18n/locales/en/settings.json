@@ -6,7 +6,8 @@
       "reset": "New fight (reset)",
       "copy_summary": "Copy summary",
       "compact_strip": "Toggle compact strip",
-      "interact_overlays": "Interact with overlays"
+      "interact_overlays": "Interact with overlays",
+      "reset_farming": "Reset Abyss Points"
     },
     "input": {
       "recording": "Press a shortcut…",
@@ -68,6 +69,7 @@
     "general": "General",
     "meter": "Meter",
     "appearance": "Appearance",
+    "pvp": "PvP",
     "hotkeys": "Hotkeys",
     "data": "Data",
     "setup": "Setup",
@@ -132,6 +134,39 @@
     "compactStripHint": "A single-line meter. ",
     "compactStripHintKey": "A single-line meter. {{shortcut}} toggles it in game."
   },
+  "pvp": {
+    "title": "PvP tracking",
+    "description": "Player combat on the DPS meter and the local PvP history. Applied after saving.",
+    "enabled": "Track player combat",
+    "enabledHint": "The meter switches to PvP while you fight players and returns to the DPS meter or party room after. Events are saved to PvP history on this PC.",
+    "maxRows": "Recent events on the meter",
+    "maxRowsHint": "From 3 to 10; more rows scroll.",
+    "rowsUnit": "events",
+    "trackers": "Tracker bars after player combat",
+    "trackersHint": "Once you fight players in a zone, until you leave it or return to PvE: during fights shows the bars only while you fight players, while cooldowns run keeps only running cooldowns and active buffs, always keeps every skill. Elsewhere, and while arranging, every bar shows as usual.",
+    "trackersFights": "During fights",
+    "trackersCooldowns": "While cooldowns run",
+    "trackersAlways": "Always",
+    "farming": "Show Abyss Points farming",
+    "farmingHint": "This session’s Abyss Points and points per hour on the meter. A reset shortcut can be set in Hotkeys.",
+    "farmingHintKey": "This session’s Abyss Points and points per hour on the meter. {{shortcut}} resets the counter in game.",
+    "farmingReset": "Abyss Points counter",
+    "farmingResetHint": "Starts the count and the hourly rate from zero now.",
+    "farmingResetAction": "Reset Abyss Points",
+    "historyTitle": "PvP history cleanup",
+    "historyDescription": "Saved PvP events stay on this PC until you delete them or a cleanup removes them.",
+    "retention": "Clean up at startup",
+    "retentionHint": "Checked when the app starts.",
+    "retentionOff": "Keep everything",
+    "retentionAge": "By age",
+    "retentionSize": "By size",
+    "retentionDays": "Remove events older than",
+    "retentionDaysHint": "From 1 to 3650 days.",
+    "daysUnit": "days",
+    "retentionMib": "Keep history under",
+    "retentionMibHint": "The oldest events go first once history is larger.",
+    "mibUnit": "MiB"
+  },
   "privacy": {
     "title": "Privacy & clipboard",
     "description": "Everything stays on this PC. Summaries go only to your clipboard.",
@@ -143,7 +178,8 @@
     "title": "Global shortcuts",
     "description": "Active while the game is focused. Backspace clears one.",
     "required": "Required.",
-    "interactHint": "Frees the cursor over the in-game windows, even over the game’s menus. Press again to return to AION."
+    "interactHint": "Frees the cursor over the in-game windows, even over the game’s menus. Press again to return to AION.",
+    "resetFarmingHint": "Starts this session’s Abyss Points and points per hour from zero."
   },
   "library": {
     "title": "Local library",

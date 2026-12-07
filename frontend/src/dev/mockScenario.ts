@@ -18,6 +18,8 @@
  * - `?mock=ludra` is the busy evening at Ludra's final boss: ten fictional players, two
  *   parties of five joined again, all dealing damage to Eternal Ludra, so the live meter's
  *   ranking at a ten-player boss can be checked and captured.
+ * - `?mock=pvp` is the busy evening in player combat: the meter opens on its PvP view (see
+ *   `mockPvp.ts`). Plain `?mock` has the same PvP session between fights.
  * - `?mock=failing` is the busy evening with a failing bug-report export, so the error and
  *   its window-log fallback in Settings can be checked.
  * - `?mock=update` is the busy evening on a stable build with a new release available, and
@@ -62,6 +64,8 @@ export const LUDRA = scenario === 'ludra';
 /** In a party room whose run has not started: the meter shows the room. */
 export const PREP = scenario === 'prep' || RAID;
 export const FAILING = scenario === 'failing';
+/** In player combat: the meter shows its PvP view. */
+export const PVP = scenario === 'pvp';
 /** The stable update phase to fake, or null for the default development build. */
 export const UPDATE =
   scenario === 'update' ? 'available' : scenario === 'update-ready' ? 'ready' : null;

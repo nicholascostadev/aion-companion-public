@@ -4,7 +4,14 @@ import { formattersFor } from '../../i18n/formatters';
 import { getI18n } from 'react-i18next';
 import { SETTINGS_FALLBACK } from '../../lib/offlineNormalize';
 import type { TrackerStatus } from '../../types/offline';
-import { TrackerBars, TrackerChips, trackerTime, trackerTitle } from './trackers';
+import {
+  runningSlot,
+  TrackerBars,
+  TrackerChips,
+  trackerFilter,
+  trackerTime,
+  trackerTitle,
+} from './trackers';
 
 afterEach(cleanup);
 // The engine the test setup installs; getFixedT reads a language without switching to it.
@@ -86,6 +93,83 @@ describe('tracker timers', () => {
     );
     const chips = screen.getAllByText(/Slow|Fast/).map((n) => n.textContent);
     expect(chips).toEqual(['Fast', 'Slow']);
+  });
+});
+
+describe('tracker bars in player combat', () => {
+  const bars = (skills: number[]) => ({
+    ...SETTINGS_FALLBACK,
+    presets: [
+      {
+        id: 'p1',
+        name: 'Main',
+        class: null,
+        keybind: null,
+        bars: [
+          {
+            id: 'b1',
+            name: 'Burst',
+            mode: 'both' as const,
+            skills,
+            x: 0,
+            y: 0,
+            icon_size: 40,
+            appearance: 'icons' as const,
+            hidden: false,
+          },
+        ],
+      },
+    ],
+    active_preset: null,
+  });
+
+  const pvp = (active: boolean, context = true) => ({ active, context });
+  const on = (mode: 'fights' | 'cooldowns' | 'always') => ({
+    ...SETTINGS_FALLBACK,
+    pvp_enabled: true,
+    pvp_trackers: mode,
+  });
+
+  it('keeps the usual bars outside PvP context, with tracking off and while arranging', () => {
+    for (const mode of ['fights', 'cooldowns', 'always'] as const) {
+      expect(trackerFilter(on(mode), pvp(false, false), false)).toBe('all');
+      expect(trackerFilter(on(mode), null, false)).toBe('all');
+      expect(trackerFilter(on(mode), pvp(true), true)).toBe('all');
+      expect(trackerFilter({ ...on(mode), pvp_enabled: false }, pvp(true), false)).toBe('all');
+    }
+  });
+
+  it('gives each mode its own meaning in PvP context, fights and gaps alike', () => {
+    expect(trackerFilter(on('fights'), pvp(true), false)).toBe('all');
+    expect(trackerFilter(on('fights'), pvp(false), false)).toBe('none');
+    expect(trackerFilter(on('cooldowns'), pvp(true), false)).toBe('running');
+    expect(trackerFilter(on('cooldowns'), pvp(false), false)).toBe('running');
+    expect(trackerFilter(on('always'), pvp(false), false)).toBe('all');
+  });
+
+  it('keeps only running cooldowns and active buffs when narrowed', () => {
+    expect(runningSlot([])).toBe(false);
+    expect(runningSlot([status({ remaining_ms: 0 })])).toBe(false);
+    expect(runningSlot([status({})])).toBe(true);
+    expect(runningSlot([status({ kind: 'buff', remaining_ms: null })])).toBe(true);
+  });
+
+  it('draws every slot, running ones only, or nothing', () => {
+    const trackers = [status({ skill: 1, remaining_ms: 0 }), status({ skill: 2 })];
+    const shown = (filter: 'all' | 'running' | 'none', skills = [1, 2, 3]) => {
+      const view = render(
+        <TrackerBars settings={bars(skills)} trackers={trackers} filter={filter} />,
+      );
+      const slots = [...view.container.querySelectorAll('[data-state]')].map((slot) =>
+        slot.getAttribute('data-state'),
+      );
+      view.unmount();
+      return slots;
+    };
+    expect(shown('all')).toEqual(['ready', 'cooling', 'unknown']);
+    expect(shown('running')).toEqual(['cooling']);
+    expect(shown('running', [3])).toEqual([]);
+    expect(shown('none')).toEqual([]);
   });
 });
 

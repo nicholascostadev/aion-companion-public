@@ -14,6 +14,7 @@ struct Entity {
     name: Option<String>,
     server_id: Option<u16>,
     self_class: Option<&'static str>,
+    pvp_attributes: identity::PvpAttributes,
     spawned: bool,
     npc_id: Option<u32>,
     owner: Option<u32>,
@@ -142,6 +143,7 @@ impl Entities {
                 row.name = Some(name.into());
                 row.server_id=None;
                 row.self_class = None;
+                row.pvp_attributes = identity::PvpAttributes::default();
                 self.revision += 1;
             }
         }
@@ -161,6 +163,13 @@ impl Entities {
     pub fn server_id(&self, id: u32) -> Option<u16> {
         let seen = self.facts(id);
         seen.server_id.or_else(|| seen.membership().member()?.server_id)
+    }
+
+    pub fn pvp_attributes(&self, id: u32) -> (Option<u32>, Option<u64>, Option<u8>) {
+        self.rows.get(&id).map_or((None, None, None), |row| {
+            let facts = row.pvp_attributes;
+            (facts.item_level, facts.combat_power, facts.abyss_rank)
+        })
     }
     /// How this entity relates to the local player's group. The rule and its cases
     /// are [`Membership`]; this only supplies what the wire shows.
@@ -300,6 +309,9 @@ impl Entities {
                     if let Some(server) = server_id(&frame[p..]) {
                         if let Some(row) = self.row(id) {
                             if row.server_id != Some(server) {
+                                if row.server_id.is_some() {
+                                    row.pvp_attributes = identity::PvpAttributes::default();
+                                }
                                 row.server_id = Some(server);
                                 self.revision += 1;
                             }

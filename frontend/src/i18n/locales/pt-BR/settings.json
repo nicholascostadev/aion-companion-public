@@ -6,7 +6,8 @@
       "reset": "Nova luta (reiniciar)",
       "copy_summary": "Copiar resumo",
       "compact_strip": "Alternar faixa compacta",
-      "interact_overlays": "Interagir com as sobreposições"
+      "interact_overlays": "Interagir com as sobreposições",
+      "reset_farming": "Zerar Pontos do Abismo"
     },
     "input": {
       "recording": "Pressione um atalho…",
@@ -69,6 +70,7 @@
     "general": "Geral",
     "meter": "Medidor",
     "appearance": "Aparência",
+    "pvp": "PvP",
     "hotkeys": "Atalhos",
     "data": "Dados",
     "setup": "Configuração",
@@ -134,6 +136,39 @@
     "compactStripHint": "Um medidor de uma linha só. ",
     "compactStripHintKey": "Um medidor de uma linha só. {{shortcut}} alterna a faixa no jogo."
   },
+  "pvp": {
+    "title": "Rastreamento de PvP",
+    "description": "Combate contra jogadores no medidor de DPS e o histórico de PvP local. Aplicado ao salvar.",
+    "enabled": "Rastrear combate contra jogadores",
+    "enabledHint": "O medidor muda para PvP enquanto você luta contra jogadores e volta ao medidor de DPS ou à sala do grupo depois. Os eventos são salvos no histórico de PvP neste PC.",
+    "maxRows": "Eventos recentes no medidor",
+    "maxRowsHint": "De 3 a 10; mais linhas rolam.",
+    "rowsUnit": "eventos",
+    "trackers": "Barras de rastreamento após combate contra jogadores",
+    "trackersHint": "Depois de lutar contra jogadores em uma zona, até sair dela ou voltar ao PvE: durante lutas mostra as barras só enquanto você luta contra jogadores, com recargas ativas mantém só recargas em andamento e efeitos ativos, sempre mantém todas as habilidades. Fora disso, e ao organizar, todas as barras aparecem normalmente.",
+    "trackersFights": "Durante lutas",
+    "trackersCooldowns": "Com recargas ativas",
+    "trackersAlways": "Sempre",
+    "farming": "Mostrar farm de Pontos do Abismo",
+    "farmingHint": "Os Pontos do Abismo desta sessão e os pontos por hora no medidor. Um atalho para zerar pode ser definido em Atalhos.",
+    "farmingHintKey": "Os Pontos do Abismo desta sessão e os pontos por hora no medidor. {{shortcut}} zera o contador no jogo.",
+    "farmingReset": "Contador de Pontos do Abismo",
+    "farmingResetHint": "Recomeça a contagem e a taxa por hora do zero agora.",
+    "farmingResetAction": "Zerar Pontos do Abismo",
+    "historyTitle": "Limpeza do histórico de PvP",
+    "historyDescription": "Os eventos de PvP salvos ficam neste PC até você excluí-los ou uma limpeza removê-los.",
+    "retention": "Limpar ao iniciar",
+    "retentionHint": "Verificado quando o app inicia.",
+    "retentionOff": "Manter tudo",
+    "retentionAge": "Por idade",
+    "retentionSize": "Por tamanho",
+    "retentionDays": "Remover eventos com mais de",
+    "retentionDaysHint": "De 1 a 3650 dias.",
+    "daysUnit": "dias",
+    "retentionMib": "Manter o histórico abaixo de",
+    "retentionMibHint": "Os eventos mais antigos saem primeiro quando o histórico passa disso.",
+    "mibUnit": "MiB"
+  },
   "privacy": {
     "title": "Privacidade e área de transferência",
     "description": "Tudo fica neste PC. Os resumos vão apenas para a sua área de transferência.",
@@ -145,7 +180,8 @@
     "title": "Atalhos globais",
     "description": "Ativos enquanto o jogo está em foco. Backspace limpa um atalho.",
     "required": "Obrigatório.",
-    "interactHint": "Libera o cursor sobre as janelas no jogo, mesmo sobre os menus do jogo. Pressione de novo para voltar ao AION."
+    "interactHint": "Libera o cursor sobre as janelas no jogo, mesmo sobre os menus do jogo. Pressione de novo para voltar ao AION.",
+    "resetFarmingHint": "Recomeça do zero os Pontos do Abismo e os pontos por hora desta sessão."
   },
   "library": {
     "title": "Biblioteca local",

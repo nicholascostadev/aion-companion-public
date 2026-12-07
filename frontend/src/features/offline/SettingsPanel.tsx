@@ -24,6 +24,7 @@ import type {
   OfflineSettings,
   PolledOfflineStatus,
 } from '../../types/offline';
+import type { PvpActionName } from '../../types/pvp';
 import { SETTINGS_SECTION_IDS } from '../settings/categories';
 import { HotkeyInput } from './HotkeyInput';
 import { CopySummary } from './report/ReportView';
@@ -58,16 +59,19 @@ function Section({
   id,
   title,
   description,
+  grid,
   children,
 }: {
   id: string;
   title: string;
   description?: ReactNode;
+  /** Overrides the grid's columns, for a section whose rows pair like controls. */
+  grid?: string;
   children: ReactNode;
 }) {
   return (
     <SettingsSection id={id} title={title} description={description}>
-      <SettingsGrid>{children}</SettingsGrid>
+      <SettingsGrid {...(grid ? { className: grid } : {})}>{children}</SettingsGrid>
     </SettingsSection>
   );
 }
@@ -201,7 +205,7 @@ export function useCatalogueImport(
 }
 
 /** The Settings categories whose controls edit the saved settings draft. */
-export type DraftCategory = 'general' | 'meter' | 'appearance' | 'hotkeys' | 'data';
+export type DraftCategory = 'general' | 'meter' | 'appearance' | 'pvp' | 'hotkeys' | 'data';
 
 /**
  * The saved-settings sections of one Settings category: General (region, language and
@@ -217,6 +221,7 @@ export function SettingsPanel({
   onAction,
   catalogueImport,
   onCopySummary,
+  onPvpAction,
 }: {
   category: DraftCategory;
   status: PolledOfflineStatus | null;
@@ -226,6 +231,8 @@ export function SettingsPanel({
   onAction: (action: OfflineActionName) => Promise<boolean>;
   catalogueImport: CatalogueImport;
   onCopySummary: (multiline: boolean) => Promise<void>;
+  /** Resets the Abyss Points counter now; absent outside the native app. */
+  onPvpAction?: ((action: PvpActionName) => void) | undefined;
 }) {
   const { t } = useTranslation(['settings', 'common']);
   const fmt = useFormat();
@@ -467,6 +474,106 @@ export function SettingsPanel({
     </Section>
   );
 
+  const pvp = () => (
+    <>
+      <Section
+        id={SETTINGS_SECTION_IDS.pvp}
+        title={t(($) => $.pvp.title)}
+        description={t(($) => $.pvp.description)}
+        grid="grid-cols-1 sm:grid-cols-2"
+      >
+        {/* Like controls share a row: the two switches, then the two labelled fields
+        (the meter's row count under tracking, the counter reset under farming). */}
+        <Switch
+          checked={s.pvp_enabled}
+          onCheckedChange={(v) => set('pvp_enabled', v)}
+          label={t(($) => $.pvp.enabled)}
+          hint={t(($) => $.pvp.enabledHint)}
+        />
+        <Switch
+          checked={s.pvp_show_farming}
+          onCheckedChange={(v) => set('pvp_show_farming', v)}
+          label={t(($) => $.pvp.farming)}
+          hint={
+            s.hotkeys.reset_farming
+              ? t(($) => $.pvp.farmingHintKey, {
+                  shortcut: s.hotkeys.reset_farming,
+                })
+              : t(($) => $.pvp.farmingHint)
+          }
+        />
+        {numberField(
+          'pvp_max_rows',
+          t(($) => $.pvp.maxRows),
+          t(($) => $.pvp.rowsUnit),
+          t(($) => $.pvp.maxRowsHint),
+        )}
+        <FieldGroup label={t(($) => $.pvp.farmingReset)} hint={t(($) => $.pvp.farmingResetHint)}>
+          <Button
+            className="w-fit"
+            icon={<Icon name="reset" size={13} />}
+            disabled={!native || !onPvpAction || !status?.pvp}
+            onClick={() => onPvpAction?.('reset_farming')}
+          >
+            {t(($) => $.pvp.farmingResetAction)}
+          </Button>
+        </FieldGroup>
+        <Field label={t(($) => $.pvp.trackers)} hint={t(($) => $.pvp.trackersHint)} wide>
+          {() => (
+            <SegmentedControl
+              label={t(($) => $.pvp.trackers)}
+              value={s.pvp_trackers}
+              onChange={(v) => set('pvp_trackers', v)}
+              options={[
+                { value: 'fights', label: t(($) => $.pvp.trackersFights) },
+                {
+                  value: 'cooldowns',
+                  label: t(($) => $.pvp.trackersCooldowns),
+                },
+                { value: 'always', label: t(($) => $.pvp.trackersAlways) },
+              ]}
+            />
+          )}
+        </Field>
+      </Section>
+
+      <Section
+        id={SETTINGS_SECTION_IDS.pvpHistory}
+        title={t(($) => $.pvp.historyTitle)}
+        description={t(($) => $.pvp.historyDescription)}
+      >
+        <Field label={t(($) => $.pvp.retention)} hint={t(($) => $.pvp.retentionHint)} wide>
+          {() => (
+            <SegmentedControl
+              label={t(($) => $.pvp.retention)}
+              value={s.pvp_retention}
+              onChange={(v) => set('pvp_retention', v)}
+              options={[
+                { value: 'off', label: t(($) => $.pvp.retentionOff) },
+                { value: 'age', label: t(($) => $.pvp.retentionAge) },
+                { value: 'size', label: t(($) => $.pvp.retentionSize) },
+              ]}
+            />
+          )}
+        </Field>
+        {s.pvp_retention === 'age' &&
+          numberField(
+            'pvp_retention_days',
+            t(($) => $.pvp.retentionDays),
+            t(($) => $.pvp.daysUnit),
+            t(($) => $.pvp.retentionDaysHint),
+          )}
+        {s.pvp_retention === 'size' &&
+          numberField(
+            'pvp_retention_mib',
+            t(($) => $.pvp.retentionMib),
+            t(($) => $.pvp.mibUnit),
+            t(($) => $.pvp.retentionMibHint),
+          )}
+      </Section>
+    </>
+  );
+
   // Every shortcut but the lock is optional, which the section says once.
   const hotkeys = () => (
     <Section
@@ -484,7 +591,9 @@ export function SettingsPanel({
               ? t(($) => $.hotkeysSection.required)
               : action === 'interact_overlays'
                 ? t(($) => $.hotkeysSection.interactHint)
-                : undefined
+                : action === 'reset_farming'
+                  ? t(($) => $.hotkeysSection.resetFarmingHint)
+                  : undefined
           }
         >
           {(id) => (
@@ -641,10 +750,14 @@ export function SettingsPanel({
     </>
   );
 
-  const sections = { general, meter, appearance, hotkeys, data } satisfies Record<
-    DraftCategory,
-    () => ReactNode
-  >;
+  const sections = {
+    general,
+    meter,
+    appearance,
+    pvp,
+    hotkeys,
+    data,
+  } satisfies Record<DraftCategory, () => ReactNode>;
   return <SettingsGroup>{sections[category]()}</SettingsGroup>;
 }
 

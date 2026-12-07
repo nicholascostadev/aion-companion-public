@@ -20,6 +20,7 @@ import type {
   OfflineSettings,
   PolledOfflineStatus,
 } from '../types/offline';
+import type { PvpActionName } from '../types/pvp';
 import type { SetupDistribution, SetupState } from '../types/setup';
 import type { UpdateAccessState } from '../types/updateAccess';
 import type { UpdatesState } from '../types/updates';
@@ -51,6 +52,7 @@ export function SettingsTab({
   updates,
   updateAccess,
   diagnostics,
+  onPvpAction,
 }: {
   category: SettingsCategory;
   onCategoryChange: (category: SettingsCategory) => void;
@@ -71,6 +73,8 @@ export function SettingsTab({
   /** GitHub access for private release updates, when this copy needs it. */
   updateAccess: UpdateAccessState | undefined;
   diagnostics: DiagnosticsReport;
+  /** Player combat actions (the Abyss Points reset); absent outside the native app. */
+  onPvpAction?: ((action: PvpActionName) => void) | undefined;
 }) {
   const wide = useMediaQuery(WIDE);
   const catalogueImport = useCatalogueImport(onImportCatalogue);
@@ -86,6 +90,7 @@ export function SettingsTab({
       onAction={onAction}
       catalogueImport={catalogueImport}
       onCopySummary={onCopySummary}
+      onPvpAction={onPvpAction}
     />
   );
 
@@ -117,6 +122,7 @@ export function SettingsTab({
         general: draftPage('general'),
         meter: draftPage('meter'),
         appearance: draftPage('appearance'),
+        pvp: draftPage('pvp'),
         hotkeys: draftPage('hotkeys'),
         data: (
           <>

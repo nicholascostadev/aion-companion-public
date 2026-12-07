@@ -34,7 +34,7 @@ const POSITIONAL: readonly PositionalFlag[] = ['back', 'front', 'perfect', 'doub
  * and description when the catalogue has them, or the game's own variant choice number when
  * it does not. Nothing here is decoded or guessed beyond that.
  */
-function Specialties({ items }: { items: SkillSpecialty[] }) {
+export function Specialties({ items }: { items: SkillSpecialty[] }) {
   const { t } = useTranslation('reports');
   return (
     <div data-ui="specialties">

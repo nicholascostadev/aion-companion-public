@@ -5,20 +5,32 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn defaults() -> Value {
-    json!({"boss_alerts":false,"event_alerts":false,"dps_mode":"encounter","target_mode":"all","party_only":false,"idle_timeout_seconds":10,"dummy_length_seconds":0,"dummy_cooldown_seconds":5,"auto_save":true,"refresh_ms":100,"opacity":1.0,"scale":1.0,"fade_after_seconds":30,"fade_opacity":0.25,"hide_names":false,"compact_strip":false,"region":"global","locale":"en","hotkeys":{"toggle_overlay":"Ctrl+Shift+F9","toggle_lock":"Ctrl+Shift+F8","reset":"Ctrl+Shift+F6","copy_summary":"Ctrl+Shift+F5","compact_strip":"Ctrl+Shift+F4","interact_overlays":INTERACT_DEFAULT},"presets":[],"active_preset":null,"alerts":[]})
+    json!({
+        "boss_alerts":false,"event_alerts":false,"dps_mode":"encounter","target_mode":"all",
+        "party_only":false,"idle_timeout_seconds":10,"dummy_length_seconds":0,"dummy_cooldown_seconds":5,
+        "auto_save":true,"refresh_ms":100,"opacity":1.0,"scale":1.0,"fade_after_seconds":30,
+        "fade_opacity":0.25,"hide_names":false,"compact_strip":false,"region":"global","locale":"en",
+        "hotkeys":{"toggle_overlay":"Ctrl+Shift+F9","toggle_lock":"Ctrl+Shift+F8",
+            "reset":"Ctrl+Shift+F6","copy_summary":"Ctrl+Shift+F5","compact_strip":"Ctrl+Shift+F4",
+            "interact_overlays":INTERACT_DEFAULT,"reset_farming":""},
+        "presets":[],"active_preset":null,"alerts":[],
+        "pvp_enabled":true,"pvp_max_rows":5,"pvp_trackers":"fights","pvp_retention":"off",
+        "pvp_retention_days":30,"pvp_retention_mib":1024,"pvp_show_farming":false
+    })
 }
 
 /// The shared "Interact with overlays" shortcut, added after 0.7.64.
 pub const INTERACT_DEFAULT: &str = "Ctrl+Shift+F10";
 
 /// Every shortcut action in `hotkeys`; only `toggle_lock` is required.
-pub const HOTKEYS: [&str; 6] = [
+pub const HOTKEYS: [&str; 7] = [
     "toggle_overlay",
     "toggle_lock",
     "reset",
     "copy_summary",
     "compact_strip",
     "interact_overlays",
+    "reset_farming",
 ];
 
 /// A shortcut as text, in one spelling: modifiers lowercased, aliased and sorted, the key
@@ -95,6 +107,9 @@ pub fn patched(current: &Value, patch: Value) -> Result<Value, String> {
         next[key] = value.clone();
     }
     add_interact_shortcut(&mut next);
+    if let Some(hotkeys) = next["hotkeys"].as_object_mut() {
+        hotkeys.entry("reset_farming").or_insert_with(|| "".into());
+    }
     for (key, min, max) in [
         ("idle_timeout_seconds", 1., 600.),
         ("dummy_length_seconds", 0., 300.),
@@ -123,6 +138,8 @@ pub fn patched(current: &Value, patch: Value) -> Result<Value, String> {
         "compact_strip",
         "boss_alerts",
         "event_alerts",
+        "pvp_enabled",
+        "pvp_show_farming",
     ] {
         if !next[key].is_boolean() {
             return Err(format!("{key} must be true or false"));
@@ -131,6 +148,8 @@ pub fn patched(current: &Value, patch: Value) -> Result<Value, String> {
     for (key, allowed) in [
         ("dps_mode", vec!["encounter", "active"]),
         ("target_mode", vec!["all", "boss"]),
+        ("pvp_trackers", vec!["fights", "cooldowns", "always"]),
+        ("pvp_retention", vec!["off", "age", "size"]),
         ("region", vec!["global", "twkr"]),
         (
             "locale",
@@ -141,6 +160,15 @@ pub fn patched(current: &Value, patch: Value) -> Result<Value, String> {
     ] {
         if !allowed.contains(&next[key].as_str().unwrap_or("")) {
             return Err(format!("Invalid {key}"));
+        }
+    }
+    for (key, min, max) in [
+        ("pvp_max_rows", 3, 10),
+        ("pvp_retention_days", 1, 3650),
+        ("pvp_retention_mib", 1, 102_400),
+    ] {
+        if next[key].as_u64().is_none_or(|n| !(min..=max).contains(&n)) {
+            return Err(format!("{key} must be a whole number between {min} and {max}"));
         }
     }
     if next["presets"].as_array().is_none_or(|a| a.len() > 100)

@@ -41,6 +41,7 @@ pub fn configure_hotkeys(app: &AppHandle, settings: &Value) -> Result<(), String
         "reset",
         "copy_summary",
         "compact_strip",
+        "reset_farming",
         INTERACT,
     ] {
         let value = settings["hotkeys"][action].as_str().unwrap_or("");
@@ -1824,13 +1825,14 @@ pub fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(action)=action {
                     // In-game actions only act while AION (or our overlay over it) is focused;
                     // visibility and lock stay global so the user can always recover.
-                    let game_action=matches!(action.as_str(),"reset"|"copy_summary"|"compact_strip")||action.starts_with("preset:");
+                    let game_action=matches!(action.as_str(),"reset"|"copy_summary"|"compact_strip"|"reset_farming")||action.starts_with("preset:");
                     if game_action&&!app.state::<OverlayState>().visibility.lock().map(|v|v.active).unwrap_or(false){return;}
                     if game_action {
                         let app = app.clone();
                         tauri::async_runtime::spawn_blocking(move || {
                             let result = match action.as_str() {
                                 "reset" => app.state::<LiveCapture>().reset().map(|_| ()),
+                                "reset_farming" => app.state::<LiveCapture>().pvp_action("reset_farming").map(|_| ()),
                                 "copy_summary" => app.state::<LiveCapture>().offline_summary(None, true)
                                     .and_then(|summary| crate::offline::clipboard(&app, &summary)),
                                 "compact_strip" => app.state::<LiveCapture>().offline_toggle_compact(),

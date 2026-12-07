@@ -18,6 +18,52 @@ fn f32le(frame: &[u8], at: usize) -> Option<f64> {
     let n = f32::from_le_bytes(frame.get(at..at + 4)?.try_into().ok()?) as f64;
     (n.is_finite() && n.abs() < 10_000_000.0).then_some(n)
 }
+
+fn short_text<'a>(frame: &'a [u8], at: &mut usize) -> Option<&'a str> {
+    let length = usize::from(*frame.get(*at)?);
+    *at += 1;
+    let value = std::str::from_utf8(frame.get(*at..*at + length)?).ok()?;
+    *at += length;
+    Some(value)
+}
+
+fn death_notice(frame: &[u8], mut at: usize) -> Option<CombatEvent> {
+    let victim = varint(frame, &mut at).ok()?;
+    let skill = u32le(frame, &mut at).ok()?;
+    let killer = varint(frame, &mut at).ok()?;
+    let server = u16::from_le_bytes(frame.get(at..at + 2)?.try_into().ok()?);
+    at += 2;
+    let name = short_text(frame, &mut at)?;
+    let legion = short_text(frame, &mut at)?;
+    frame.get(at..at + 2)?; // Legion emblem.
+    at += 2;
+    let npc = varint(frame, &mut at).ok()?;
+    u32le(frame, &mut at).ok()?; // Scripted death action.
+    let reason = *frame.get(at)?;
+    let kind = *frame.get(at + 1)?;
+    if at + 2 != frame.len()
+        || !(1..=10_000_000).contains(&victim)
+        || killer > 10_000_000
+        || !matches!(reason, 0 | 1 | 3)
+        || !matches!(kind, 0 | 2)
+        || (name.is_empty() && !legion.is_empty())
+    {
+        return None;
+    }
+    let mut observation = event("death", killer, victim, skill);
+    if !name.is_empty() {
+        if killer == 0 || npc != 0 || !(2..=24).contains(&name.len())
+            || !name.chars().all(char::is_alphanumeric)
+            || !name.chars().any(char::is_alphabetic)
+        {
+            return None;
+        }
+        observation.death_killer_name = Some(name.into());
+        observation.death_killer_server = (1000..=9999).contains(&server).then_some(server);
+    }
+    observation.death_killer_npc = (npc != 0).then_some(npc);
+    Some(observation)
+}
 fn var64(frame: &[u8], p: &mut usize) -> Option<u64> {
     let mut out = 0;
     for shift in (0..70).step_by(7) {
@@ -75,7 +121,64 @@ fn npc_vitals(frame: &[u8]) -> Option<(u32, u64, u64)> {
 }
 
 pub(super) fn read(frame: &[u8], entities: &Entities) -> Vec<CombatEvent> {
-    read_inner(frame, entities).unwrap_or_default()
+    let mut events = read_inner(frame, entities).unwrap_or_default();
+    if let Some(pool) = effect_pool(frame, entities) {
+        for event in &mut events {
+            if event.kind == "heal" {
+                event.outcome = Some("pool_balance".into());
+            }
+        }
+        events.push(pool);
+    }
+    events
+}
+
+fn effect_pool(frame: &[u8], entities: &Entities) -> Option<CombatEvent> {
+    if frame.get(..2) != Some(&[0x05, 0x38]) { return None; }
+    let mut at = 2;
+    let target = varint(frame, &mut at).ok()?;
+    let kind = *frame.get(at)?;
+    if !matches!(kind, 0x09 | 0x0b) || !entities.known_player(target) { return None; }
+    at += 1;
+    let actor = varint(frame, &mut at).ok()?;
+    let instance = varint(frame, &mut at).ok()?;
+    let effect = u32le(frame, &mut at).ok()?;
+    let skill = effect / 100;
+    let balance = varint(frame, &mut at).ok()?;
+    let update = kind == 0x0b;
+    let amount = if update { varint(frame, &mut at).ok()? } else { balance };
+    // Some client builds repeat the skill after the amounts.
+    let remaining = frame.len() - at;
+    if remaining != 0 && (remaining != 4 || u32le(frame, &mut at).ok()? / 10_000 != skill / 10_000) {
+        return None;
+    }
+    if !player_skill(skill) || actor == 0 || instance == 0
+        || !(1..=100_000_000).contains(&amount) || balance > 100_000_000
+    {
+        return None;
+    }
+    let source = entities.owner(actor).unwrap_or(actor);
+    let mut observation = event(if update { "pvp_pool_update" } else { "pvp_pool_applied" }, source, target, skill);
+    observation.amount = u64::from(amount);
+    observation.instance = instance;
+    Some(observation)
+}
+
+fn abyss_balance(frame: &[u8], update: bool) -> Option<u64> {
+    const ABYSS_POINTS_ITEM: [u8; 4] = 930_100_003u32.to_le_bytes();
+    // Currency uses the plain bag item record: item id, count, container, slot,
+    // then eleven reserved zero bytes. An inventory delta has a change header
+    // before the first item. Leave ambiguous frames uninterpreted.
+    let start = if update {
+        if !(1..=64).contains(frame.get(2)?) { return None; }
+        13
+    } else {
+        2
+    };
+    let mut slots = frame.get(start..)?.windows(25)
+        .filter(|item| item[..4] == ABYSS_POINTS_ITEM && item[12] == 1 && item[14..] == [0; 11])
+        .filter_map(|item| u64le(item, 4).filter(|count| *count <= 1_000_000_000));
+    slots.next().filter(|_| slots.next().is_none())
 }
 fn read_inner(frame: &[u8], entities: &Entities) -> Option<Vec<CombatEvent>> {
     let opcode = u16::from_be_bytes(frame.get(..2)?.try_into().ok()?);
@@ -93,10 +196,26 @@ fn read_inner(frame: &[u8], entities: &Entities) -> Option<Vec<CombatEvent>> {
             if actor == 0 || target == 0 || non_damage(skill) {
                 return Some(out);
             }
+            let hit_type = *frame.get(p + 1)?;
+            let outcome = match hit_type {
+                1 => Some("miss"),
+                6 => Some("resist"),
+                _ => None,
+            };
+            if let Some(outcome) = outcome {
+                if entities.known_player(source) && entities.known_player(target) && source != target
+                    && frame.len() >= p + 11
+                {
+                    let mut observation = event("damage", source, target, skill);
+                    observation.outcome = Some(outcome.into());
+                    out.push(observation);
+                }
+                return Some(out);
+            }
             if flags & 4 == 0 {
                 return Some(out);
             }
-            let critical = *frame.get(p + 1)? == 3;
+            let critical = hit_type == 3;
             let marker = frame
                 .get(p + 2..)?
                 .windows(4)
@@ -135,6 +254,9 @@ fn read_inner(frame: &[u8], entities: &Entities) -> Option<Vec<CombatEvent>> {
                 e.parry = Some(bits & 2 != 0);
                 e.perfect = Some(bits & 4 != 0);
                 e.double = Some(bits & 8 != 0);
+                if bits & 0x41 != 0 {
+                    e.outcome = Some(if bits & 1 != 0 { "shield_block" } else { "block" }.into());
+                }
             }
             out.push(e);
         }
@@ -264,8 +386,14 @@ fn read_inner(frame: &[u8], entities: &Entities) -> Option<Vec<CombatEvent>> {
                 frame.get(p)?;
                 p += 1;
                 if kind == 7 {
-                    varint(frame, &mut p).ok()?;
-                    p += 8;
+                    let remover = varint(frame, &mut p).ok()?;
+                    let skill = u32le(frame, &mut p).ok()?;
+                    u32le(frame, &mut p).ok()?; // Effect of the removal skill.
+                    if remover > 0 && skill > 0 {
+                        let mut dispel = event("dispel", remover, target, skill);
+                        dispel.instance = instance;
+                        out.push(dispel);
+                    }
                 } else if kind != 0 {
                     return None;
                 }
@@ -371,31 +499,34 @@ fn read_inner(frame: &[u8], entities: &Entities) -> Option<Vec<CombatEvent>> {
                 return None;
             }
         }
-        0x468d => {
-            // Character-death notification. The first varint is the victim.
-            // Parse the complete structural record before publishing anything;
-            // other fields remain uninterpreted until their meanings are verified.
-            let target = varint(frame, &mut p).ok()?;
-            u32le(frame, &mut p).ok()?;
-            varint(frame, &mut p).ok()?;
-            frame.get(p..p + 2)?;
-            p += 2;
-            for _ in 0..2 {
-                let n = usize::from(*frame.get(p)?);
-                p += 1;
-                frame.get(p..p + n)?;
-                p += n;
+        0x048d | 0x468d => {
+            out.push(death_notice(frame, p)?);
+        }
+        0x73e2 if frame.len() == 11 && frame[2] == 0 => {
+            let total = u64le(frame, 3)?;
+            if total <= 1_000_000_000_000 {
+                let mut points = event("pvp_ranking_points", 0, 0, 0);
+                points.amount = total;
+                out.push(points);
             }
-            frame.get(p..p + 2)?;
-            p += 2;
-            varint(frame, &mut p).ok()?;
-            u32le(frame, &mut p).ok()?;
-            frame.get(p..p + 2)?;
-            p += 2;
-            if p != frame.len() || target == 0 || target > 10_000_000 {
-                return None;
+        }
+        0xabff | 0xa9ff if frame.len() == 18 => {
+            let total = u64le(frame, 2)?;
+            let cap = u64le(frame, 10)?;
+            if (1..=1_000_000_000).contains(&cap) && total <= cap {
+                let mut points = event("pvp_abyss_points", 0, 0, 0);
+                points.amount = total;
+                points.max_hp = Some(cap);
+                out.push(points);
             }
-            out.push(event("death", 0, target, 0));
+        }
+        0x1156 | 0x1b56 => {
+            let update = opcode == 0x1b56;
+            if let Some(total) = abyss_balance(frame, update) {
+                let mut points = event(if update { "pvp_abyss_balance" } else { "pvp_abyss_inventory" }, 0, 0, 0);
+                points.amount = total;
+                out.push(points);
+            }
         }
         0x4236 => {
             let target = varint(frame, &mut p).ok()?;
@@ -473,6 +604,55 @@ fn read_inner(frame: &[u8], entities: &Entities) -> Option<Vec<CombatEvent>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pvp_notifications_keep_only_complete_death_and_currency_records() {
+        let entities = Entities::default();
+        let mut death = vec![0x04, 0x8d, 7];
+        death.extend_from_slice(&15_010_000u32.to_le_bytes());
+        death.push(2);
+        death.extend_from_slice(&1304u16.to_le_bytes());
+        death.extend_from_slice(b"\x05Rival\x00\x00\x00\x00");
+        death.extend_from_slice(&[0, 0, 0, 0, 1, 2]);
+        let event = read(&death, &entities).pop().unwrap();
+        assert_eq!((event.source, event.target, event.skill), (2, 7, 15_010_000));
+        assert_eq!(event.death_killer_name.as_deref(), Some("Rival"));
+        assert_eq!(event.death_killer_server, Some(1304));
+        for end in 0..death.len() {
+            assert!(read(&death[..end], &entities).is_empty());
+        }
+        let rank = [vec![0x73, 0xe2, 0], 2345u64.to_le_bytes().to_vec()].concat();
+        let abyss = [vec![0xab, 0xff], 755u64.to_le_bytes().to_vec(), 2_500_000u64.to_le_bytes().to_vec()].concat();
+        assert_eq!(read(&rank, &entities)[0].kind, "pvp_ranking_points");
+        assert_eq!(read(&rank, &entities)[0].amount, 2345);
+        assert_eq!(read(&abyss, &entities)[0].kind, "pvp_abyss_points");
+        assert_eq!(read(&abyss, &entities)[0].amount, 755);
+        assert!(read(&rank[..rank.len() - 1], &entities).is_empty());
+        assert!(read(&[abyss, vec![0]].concat(), &entities).is_empty());
+        let mut balance = vec![0x1b, 0x56, 1];
+        balance.extend_from_slice(&[0; 10]);
+        balance.extend_from_slice(&930_100_003u32.to_le_bytes());
+        balance.extend_from_slice(&1900u64.to_le_bytes());
+        balance.extend_from_slice(&[1, 3]);
+        balance.extend_from_slice(&[0; 11]);
+        assert_eq!(read(&balance, &entities)[0].kind, "pvp_abyss_balance");
+        assert_eq!(read(&balance, &entities)[0].amount, 1900);
+        balance.pop();
+        assert!(read(&balance, &entities).is_empty());
+    }
+
+    #[test]
+    fn an_effect_pool_update_keeps_the_amount_taken_separate_from_the_balance() {
+        let mut entities = Entities::default();
+        entities.local = Some(1);
+        let mut update = vec![0x05, 0x38, 1, 0x0b, 7, 4];
+        update.extend_from_slice(&1_207_000_001u32.to_le_bytes());
+        update.extend_from_slice(&[75, 25]);
+        let event = effect_pool(&update, &entities).unwrap();
+        assert_eq!((event.kind.as_str(), event.skill, event.instance, event.amount),
+            ("pvp_pool_update", 12_070_000, 4, 25));
+        assert!(effect_pool(&update[..update.len() - 1], &entities).is_none());
+    }
     #[test]
     fn hp_and_buff_end_are_transactional() {
         let e = Entities::default();

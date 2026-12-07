@@ -6,6 +6,7 @@ import { SETTINGS_FALLBACK } from '../../lib/offlineNormalize';
 import { groupMember, groupStatus, livePlayer, liveStatus } from '../../test/companionStatus';
 import type { GroupRun, GroupStatus, LiveStatus, OverlayStatus } from '../../types/companion';
 import type { CombatReport, OfflineSettings } from '../../types/offline';
+import type { PvpStatus } from '../../types/pvp';
 import type { DeathShortcut } from './lastDeath';
 import { aria, bryn, meterReport } from './meterFixtures';
 import {
@@ -234,6 +235,55 @@ describe('which sheet the meter draws', () => {
     const shown = run(...steps);
     expect(shown.sheet).toBe(sheet);
     expect(shown.preparing).toBe(prepares);
+  });
+});
+
+describe('player combat', () => {
+  const pvp = (active: boolean): PvpStatus => ({
+    active,
+    context: active,
+    kills: 1,
+    deaths: 0,
+    assists: 0,
+    dealt: 12_000,
+    taken: 3_000,
+    ranking_points: null,
+    abyss_points: null,
+    abyss_points_per_hour: null,
+    recent: [],
+    error: null,
+  });
+  const fighting = (active: boolean, extra: Patch = {}): MeterInput => {
+    const base = input(extra);
+    return { ...base, offline: { ...base.offline!, pvp: pvp(active) } };
+  };
+
+  it('switches to PvP when players fight and back to the meter after', () => {
+    expect(run(input(), fighting(true)).sheet).toBe('pvp');
+    expect(run(input(), fighting(true), fighting(false)).sheet).toBe('fight');
+  });
+
+  it('returns to the party room it replaced', () => {
+    expect(run(preparing(), fighting(true, { room: room(outside) })).sheet).toBe('pvp');
+    expect(
+      run(
+        preparing(),
+        fighting(true, { room: room(outside) }),
+        fighting(false, { room: room(outside) }),
+      ).sheet,
+    ).toBe('room');
+  });
+
+  it('opens and leaves PvP on request, and only while tracking is on', () => {
+    expect(run(fighting(false), { type: 'pvp', shown: true }).sheet).toBe('pvp');
+    expect(run(fighting(true), { type: 'pvp', shown: false }).sheet).toBe('fight');
+    expect(run(fighting(true, { settings: { pvp_enabled: false } })).sheet).toBe('fight');
+  });
+
+  it('carries the tally, row limit and farming choice to the PvP sheet', () => {
+    const shown = run(fighting(true, { settings: { pvp_max_rows: 8, pvp_show_farming: true } }));
+    expect(shown.pvp).toMatchObject({ active: true, rows: 8, farming: true });
+    expect(shown.pvp?.status?.kills).toBe(1);
   });
 });
 

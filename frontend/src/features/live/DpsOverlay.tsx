@@ -15,6 +15,8 @@ import { UNKNOWN_CLASS_COLOR } from '../../lib/classColors';
 import { powerText, rowChrome } from '../../lib/playerRow';
 import type { MeterAlert } from '../alerts/model';
 import { TrackerChips } from '../offline/trackers';
+import { kda } from '../pvp/model';
+import { PvpOverlay } from '../pvp/PvpOverlay';
 import type { BossStatus } from './bossStatus';
 import { HistoryMenu } from './MeterHistory';
 import { dpsFigure } from './meterModel';
@@ -49,6 +51,12 @@ interface Props {
   onDrag?: () => void;
   /** Alerts open now or due within a few minutes, from the native alert engine. */
   nextAlerts?: MeterAlert[];
+  /** Player combat: clears the session tally, resets Abyss Points, opens an event's replay. */
+  pvpActions?: {
+    clear?: () => void;
+    resetFarming?: () => void;
+    replay?: (id: string) => void;
+  };
 }
 
 const figure = 'whitespace-nowrap figures';
@@ -233,6 +241,7 @@ export function DpsOverlay({
   onFit,
   onDrag,
   nextAlerts = [],
+  pvpActions = {},
 }: Props) {
   const { t } = useTranslation('live');
   const fmt = useFormat();
@@ -284,6 +293,22 @@ export function DpsOverlay({
     opacity: meter.opacity,
     zoom: meter.scale,
   } as CSSProperties;
+
+  if (meter.sheet === 'pvp')
+    return (
+      <PvpOverlay
+        meter={meter}
+        style={style}
+        hitRef={sheetRef}
+        drag={drag}
+        onHide={onHide}
+        onClear={pvpActions.clear}
+        onResetFarming={pvpActions.resetFarming}
+        onReplay={pvpActions.replay}
+        onEnterStrip={onEnterStrip}
+        onExitStrip={onExitStrip}
+      />
+    );
 
   if (meter.sheet === 'room')
     return (
@@ -565,6 +590,21 @@ export function DpsOverlay({
           </Chip>
         )}
         <span className="ml-auto flex shrink-0">
+          {meter.pvp && (
+            // Player combat opens by itself; between fights the reader opens it here.
+            <WindowButton
+              size="2xs"
+              data-hit
+              aria-pressed={false}
+              aria-label={t(($) => $.overlay.pvp)}
+              title={t(($) => $.overlay.pvpTitle, {
+                kda: meter.pvp.status ? kda(meter.pvp.status) : '0/0/0',
+              })}
+              onClick={() => meter.showPvp(true)}
+            >
+              <Icon name="pvp" size={12} />
+            </WindowButton>
+          )}
           {localId && (
             <WindowButton
               size="2xs"

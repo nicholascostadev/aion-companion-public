@@ -1,3 +1,5 @@
+import type { PvpStatus, PvpRetention, PvpTrackers } from './pvp';
+
 /**
  * Offline combat expansion DTOs, modelled on docs/OFFLINE_API.md.
  *
@@ -28,6 +30,8 @@ export interface OfflineHotkeys {
   compact_strip: string;
   /** Frees the cursor over the in-game windows; pressed again, gives AION control back. */
   interact_overlays: string;
+  /** Resets the session's Abyss Points counter; empty means no shortcut. */
+  reset_farming: string;
 }
 export type HotkeyAction = keyof OfflineHotkeys;
 
@@ -94,6 +98,20 @@ export interface OfflineSettings {
   boss_alerts: boolean;
   /** Sound an alert when an observed field-event state changes. */
   event_alerts: boolean;
+  /** Track player combat: the meter's PvP view and the local PvP history. */
+  pvp_enabled: boolean;
+  /** Recent PvP events the meter lists, 3..10. */
+  pvp_max_rows: number;
+  /** When the in-game tracker bars show. */
+  pvp_trackers: PvpTrackers;
+  /** How PvP history is trimmed at startup. */
+  pvp_retention: PvpRetention;
+  /** With `age` retention: events older than this many days are removed. */
+  pvp_retention_days: number;
+  /** With `size` retention: the oldest events go once history exceeds this many MiB. */
+  pvp_retention_mib: number;
+  /** Show this session's Abyss Points and their rate on the meter. */
+  pvp_show_farming: boolean;
 }
 
 export type TrackerKind = 'cooldown' | 'buff';
@@ -145,6 +163,8 @@ export interface OfflineStatusOf<Report> {
   error: string | null;
   /** Your latest death this session; null before any, absent from older natives. */
   last_death?: LastDeath | null;
+  /** The session's player combat; null before native reports it, absent from older natives. */
+  pvp?: PvpStatus | null;
 }
 
 /**
@@ -304,7 +324,9 @@ export type ReportEventKind =
   | 'zone'
   | 'reset'
   | 'spawn'
-  | 'position';
+  | 'position'
+  | 'debuff'
+  | 'dispel';
 
 export interface ReportEvent {
   at_ms: number;
@@ -331,6 +353,16 @@ export interface ReportEvent {
   tick?: boolean | null;
   x?: number | null;
   y?: number | null;
+  /**
+   * The game's own result of a hit on a player (e.g. `kill`, `final_blow`), present only
+   * when observed.
+   */
+  outcome?: string | null;
+  /** Damage a shield absorbed from this hit, present only when observed. */
+  shield_absorbed?: number | null;
+  /** On a death: the killer the game named, present only when observed. */
+  death_killer_name?: string | null;
+  death_killer_server?: number | null;
 }
 
 export interface BuffSpan {

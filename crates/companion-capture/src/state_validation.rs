@@ -90,6 +90,13 @@ pub fn file(path: &str, bytes: &[u8]) -> Result<(), String> {
     match path {
         "offline/settings.json" => settings(bytes).map(|_| ()),
         "offline/pets.json" => crate::pets::validate_saved(bytes),
+        _ if path.starts_with("offline/pvp/") => {
+            let id = path.strip_prefix("offline/pvp/")
+                .and_then(|s| s.strip_suffix(".json"))
+                .filter(|id| id.starts_with("pvp-") && valid_log_id(id))
+                .ok_or("Invalid PvP record path")?;
+            crate::offline::pvp_library::Record::decode(bytes, id).map(|_| ())
+        }
         _ => {
             let id = path
                 .strip_prefix("offline/logs/")

@@ -48,7 +48,9 @@ export function Stat({
 /*
  * `columns="auto"`: as many columns as fit (about 7.5rem a figure, measured on the strip's
  * own width), but always in balanced rows. Five figures sit in one row or wrap 3 + 2, six
- * wrap 3 + 3, four wrap 2 + 2; a figure is never left alone on a row of its own.
+ * wrap 3 + 3, four wrap 2 + 2; a figure is never left alone on a row of its own. Seven and
+ * eight figures wrap 4 + 3 and 4 + 4; on a short row the last figure takes the spare column so
+ * no empty cell shows.
  */
 const autoGrids: Record<number, string> = {
   1: 'grid-cols-1',
@@ -57,6 +59,11 @@ const autoGrids: Record<number, string> = {
   4: 'grid-cols-2 @min-[30rem]:grid-cols-4',
   5: 'grid-cols-2 @min-[22.5rem]:grid-cols-3 @min-[37.5rem]:grid-cols-5',
   6: 'grid-cols-2 @min-[22.5rem]:grid-cols-3 @min-[45rem]:grid-cols-6',
+  7: cn(
+    'grid-cols-2 @min-[30rem]:grid-cols-4 @min-[52.5rem]:grid-cols-7',
+    '[&>:last-child]:col-span-2 @min-[52.5rem]:[&>:last-child]:col-span-1',
+  ),
+  8: 'grid-cols-2 @min-[30rem]:grid-cols-4 @min-[60rem]:grid-cols-8',
 };
 
 /**
@@ -114,6 +121,9 @@ export function StatStrip({
       data-variant={variant}
       className={cn(
         'mb-3.5 grid gap-px overflow-hidden rounded-lg border border-line bg-line',
+        // Each figure spans three shared rows (label, value, sub), so a label that wraps
+        // moves every value on its row down together instead of only its own.
+        '[&>[data-ui=stat]]:row-span-3 [&>[data-ui=stat]]:grid [&>[data-ui=stat]]:grid-rows-subgrid [&>[data-ui=stat]]:gap-y-0',
         grid,
         !container && className,
       )}
