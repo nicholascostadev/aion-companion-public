@@ -20,6 +20,7 @@ describe('mock overlay locks', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: fresh,
       IDLE: false,
+      LUDRA: false,
       PVP: false,
       LONG: false,
       UPDATE: null,
@@ -110,6 +111,7 @@ describe('mock offline status detail', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
       IDLE: false,
+      LUDRA: false,
       PVP: false,
       LONG: false,
       UPDATE: null,
@@ -163,6 +165,7 @@ describe('mock setup and portable updates', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
       IDLE: false,
+      LUDRA: false,
       PVP: false,
       LONG: false,
       UPDATE: null,
@@ -302,6 +305,7 @@ describe('mock live and group status follow the native contract', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
       IDLE: false,
+      LUDRA: false,
       PVP: false,
       LONG: false,
       STILL: false,
@@ -350,6 +354,7 @@ describe('mock live and group status follow the native contract', () => {
     ['a first run waiting for the game', { FRESH: true }],
     ['a party room preparing its run', { PREP: true }],
     ['a full raid room', { RAID: true, PREP: true }],
+    ['Ludra’s ten-player final boss', { LUDRA: true }],
     ['the longest strings', { LONG: true }],
     ['a missing capture driver', { NPCAP: 'missing' }],
   ])('%s', async (_, scenario) => {
@@ -392,5 +397,20 @@ describe('mock live and group status follow the native contract', () => {
     expect(await invoke('group_status')).toMatchObject({ room: true, preparing: false });
     const prep = await start({ PREP: true });
     expect(await prep('group_status')).toMatchObject({ room: true, preparing: true });
+  });
+
+  it('ranks ten players at Ludra’s final boss', async () => {
+    const invoke = await start({ LUDRA: true });
+    const status = (await invoke('live_status')) as {
+      party_members: number;
+      players: { name: string; damage: number }[];
+    };
+    const names = status.players.filter((p) => p.damage > 0).map((p) => p.name);
+    expect(new Set(names).size).toBe(10);
+    expect(status.party_members).toBe(10);
+    const { report } = (await invoke('offline_status')) as {
+      report: { targets: { name: string; boss: boolean }[] };
+    };
+    expect(report.targets[0]).toMatchObject({ name: 'Eternal Ludra', boss: true });
   });
 });

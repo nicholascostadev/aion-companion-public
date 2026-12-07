@@ -725,8 +725,9 @@ glance from a distance over decoration.
   the first fit and for default placement; keep it near the real toolbar. The DPS meter is
   as tall as its page asks (`useMeterFit` in `meterFit.ts`, `overlay_fit` in `overlay.rs`):
   the caption, strips and footer as drawn plus a scroll viewport (`data-meter-viewport`) as
-  tall as its content (`data-meter-content`) up to five lines of `data-meter-row` (rows side
-  by side, a raid's columns, are one line), measured from rectangles so the scale counts and
+  tall as its content (`data-meter-content`) up to its `data-meter-lines` lines of
+  `data-meter-row` (five unless it says otherwise; rows side by side, a raid's columns, are
+  one line), measured from rectangles so the scale counts and
   the window's own height never feeds back. The width stays the user's. Native keeps the
   meter inside its monitor's work area, moving it up from where it belongs only as far as it
   must; a fit asked for during the user's move or resize waits for the drop, so dragging the
@@ -759,9 +760,11 @@ glance from a distance over decoration.
   line's height so the row never grows. It is never inside the row's button: a ranking row's
   button is a layer beneath the drawn row, used by keyboard and screen readers, and a press
   anywhere else on the row opens the same skills. The pebble carries no `data-hit` of its own: the row's region beneath already takes its clicks on the locked meter, so a long roster never spends native's 32 regions on links. Hidden names show no links and no death strip. The window
-  grows with the rows up to five, never leaving empty space under them; more rows (and a
-  screen too short for five) scroll in the list's `data-hit-clip` viewport between the
-  caption and the footer, and Copy takes the first five. The thin footer names
+  grows with the rows, never leaving empty space under them: the player ranking up to a
+  raid's twelve (`RANKING_ROWS`), so a ten-player boss such as Ludra's ranks everyone
+  without scrolling, and a player's skills up to five. More rows (and a screen too short for
+  them) scroll in the list's `data-hit-clip` viewport between the caption and the footer,
+  and Copy takes the rows that show. The thin footer names
   you, then Odyle energy, a problem or the capture state, and a lock light. Its corners nest
   like any window's: the root (and the compact strip mode) is `rounded-lg`; rows, strips and the
   target bar sit 6 px in, so they are `rounded-sm` (12 − 1 − 6 ≈ 6). A row clips its bar

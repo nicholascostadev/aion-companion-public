@@ -1139,13 +1139,14 @@ describe('getting started guide', () => {
     await waitFor(() => expect(within(guide()!).getByText(/O idioma não foi salvo/)).toBeTruthy());
     expect(heading()).toContain('Choose your language');
     fireEvent.click(within(guide()!).getByRole('button', { name: 'Tentar de novo' }));
-    await waitFor(() => expect(heading()).not.toContain('Choose your language'));
+    await waitFor(() =>
+      expect(stored()).toMatchObject({ chapter: 'capture', decisions: { language: 'done' } }),
+    );
     expect(offlineApi.configureOffline).toHaveBeenLastCalledWith({
       ...SETTINGS_FALLBACK,
       locale: 'pt-BR',
       region: 'twkr',
     });
-    expect(stored()).toMatchObject({ decisions: { language: 'done' } });
   });
 
   it('never interrupts someone who already has saved fights, but offers it on Home', async () => {

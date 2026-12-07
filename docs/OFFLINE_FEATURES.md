@@ -23,7 +23,8 @@ coordinate conventions, persistence and live-validation limits.
 
 The compact meter always opens on the player ranking, even when only one player
 has dealt damage; selecting a player's row shows their skills. Its window grows with the
-rows up to five and the list scrolls the rest, so Copy takes those five. Damage-only hit and
+rows, the ranking up to a raid's twelve players and a player's skills up to five, and the
+list scrolls the rest, so Copy takes the rows that show. Damage-only hit and
 crit counters exclude healing, and crit rates require an observed direct-damage flag.
 Full reports open in a separate encounter inspector with the player selected.
 The live HP bar follows the latest native target state; current-only HP updates

@@ -3,7 +3,7 @@ import liveContract from '../../../fixtures/contracts/live_status.json';
 import { logOutcome } from '../features/offline/libraryModel';
 import { normalizeGroupStatus } from '../lib/groupStatusNormalize';
 import { normalizeLiveStatus } from '../lib/liveStatusNormalize';
-import { FRESH, IDLE, LONG, PREP, RAID } from './mockScenario';
+import { FRESH, IDLE, LONG, LUDRA, PREP, RAID } from './mockScenario';
 import type {
   CaptureCounters,
   CaptureStats,
@@ -270,6 +270,16 @@ export const PARTY = ['Lyrienne', 'Kaelthos', 'Seraphine', 'Vexmora', 'Dorrin', 
   hero,
 );
 const ALT_PARTY = ['Lyrienne', 'Mirelle', 'Tovrak', 'Brannoc', 'Dorrin', 'Seraphine'].map(hero);
+/**
+ * `?mock=ludra`: the ten at Ludra's final boss, the whole roster and one more Gladiator. Every
+ * one is fictional, with an id of their own, so each ranks on a row of their own.
+ */
+const LUDRA_PARTY: Hero[] = [
+  ...ROSTER,
+  { ...hero('Kaelthos'), id: 10, name: 'Aurelwyn', gear_score: 2265, combat_power: 104_420 },
+];
+/** The live fight's party: Ludra's ten in `?mock=ludra`, otherwise `PARTY`. */
+const LIVE_PARTY = LUDRA ? LUDRA_PARTY : PARTY;
 
 /** Boss attack skill from the bundled catalogue. */
 const BOSS_ATTACK = { id: 1224560, name: 'Attack' };
@@ -765,12 +775,12 @@ const LIVE_SPEC: FightSpec = {
   label: null,
   started_ms: BOOT - 134_000,
   duration_ms: 134_000,
-  heroes: PARTY,
-  target: boss(2300218, 'Divine Auldor', 1.65, 300),
+  heroes: LIVE_PARTY,
+  target: LUDRA ? boss(2301014, 'Eternal Ludra', 1.5) : boss(2300218, 'Divine Auldor', 1.65, 300),
   seed: 7,
   end_reason: null,
   zone_id: null,
-  run_id: 'run-auldor',
+  run_id: LUDRA ? 'run-ludra' : 'run-auldor',
   party_id: 41,
 };
 
@@ -1116,7 +1126,7 @@ export function liveStatus(): LiveStatus {
     players,
     named_entities: 14,
     roster_seen: true,
-    party_members: PARTY.length,
+    party_members: LIVE_PARTY.length,
     local_known: true,
     local_character: LOCAL_CHARACTER,
     party_only: live.partyOnly,

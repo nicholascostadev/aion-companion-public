@@ -1067,10 +1067,10 @@ fn menu_size(width: f64, scale: f64) -> (i32, i32) {
 }
 
 /// Fits the DPS meter's height to its page: `height` is the logical height that shows its
-/// caption, strips, up to five rows and its footer, measured whenever any of them changes
-/// (`useMeterFit`). The width stays the user's. The meter is never taller than the work area
-/// of its monitor and moves up from where it belongs only as far as it must to stay inside
-/// it; its list scrolls for the rest. Fitting never saves a position, and a fit asked for
+/// caption, strips, the rows it grows to (`meterFit.ts`) and its footer, measured whenever
+/// any of them changes (`useMeterFit`). The width stays the user's. The meter is never taller
+/// than the work area of its monitor and moves up from where it belongs only as far as it
+/// must to stay inside it; its list scrolls for the rest. Fitting never saves a position, and a fit asked for
 /// during the user's own move or resize waits for its end (`refit_meter`).
 #[tauri::command]
 pub fn overlay_fit(window: tauri::WebviewWindow, height: f64) -> Result<(), String> {
