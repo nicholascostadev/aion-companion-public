@@ -6,6 +6,7 @@ import * as alerts from './mockAlerts';
 import { backupCommands } from './mockBackups';
 import * as combat from './mockCombat';
 import * as pets from './mockPets';
+import * as pvp from './mockPvp';
 import { ACCESS_STABLE, accessCommands, accessLinkOpened, accessReady } from './mockUpdateAccess';
 import { timersStatus } from './mockTimers';
 import { clearCubes, cubesStatus } from './mockCubes';
@@ -42,6 +43,12 @@ type Handler = (args: Args) => unknown;
 
 let settings: OfflineSettings = {
   ...SETTINGS_FALLBACK,
+  // The Abyss Points counter shows on the meter, with a reset shortcut to preview.
+  pvp_show_farming: !FRESH,
+  hotkeys: {
+    ...SETTINGS_FALLBACK.hotkeys,
+    reset_farming: FRESH ? '' : 'Ctrl+Shift+F3',
+  },
   boss_alerts: true,
   presets: [
     {
@@ -158,6 +165,7 @@ const offlineStatus = (summary = false) => ({
     note: 'Mock data: no game traffic is read.',
   },
   error: null,
+  pvp: pvp.pvpStatus(),
   last_death:
     FRESH || IDLE
       ? null
@@ -464,6 +472,12 @@ const commands: Record<string, Handler> = {
     navigator.clipboard?.writeText(String(text)).then(ok, ok) ?? null,
   offline_summary: ({ id, multiline }) => combat.summary(id ?? null, multiline === true),
   offline_action: ({ summary }) => offlineStatus(summary === true),
+
+  // PvP history and the session tally
+  pvp_logs: ({ query }) => pvp.pvpLogs((query ?? {}) as Args),
+  pvp_log: ({ id }) => pvp.pvpLog(id),
+  pvp_log_delete: ({ ids }) => pvp.pvpDelete(ids),
+  pvp_action: ({ action }) => pvp.pvpAction(action),
   offline_positions: ({ presetId, positions }) => {
     const moved = new Map(
       (Array.isArray(positions) ? positions : []).map(

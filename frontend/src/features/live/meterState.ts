@@ -7,6 +7,7 @@ import { globalRegion, shugoProfile, type GlobalRegion, type ShugoProfile } from
 import { DEFAULT_HOTKEYS } from '../../lib/offlineNormalize';
 import { bossTargets, reportScope, targetMode } from '../../lib/targetScope';
 import type { GroupStatus, LiveStatus, OverlayStatus } from '../../types/companion';
+import type { PvpStatus } from '../../types/pvp';
 import type {
   DpsMode,
   LastDeath,
@@ -81,6 +82,11 @@ export interface MeterState {
   copied: { ok: true } | { ok: false; detail: string } | null;
   /** What last changed in combat and when; `hold` keeps the meter lit whatever the time. */
   idle: { activity: string; hold: boolean; at: number };
+  /**
+   * The PvP view: shown while player combat is under way (native's `pvp.active`), or
+   * while the reader keeps it open; `active` is the last state native reported.
+   */
+  pvp: { shown: boolean; active: boolean };
 }
 
 /** What the reader does on the meter. */
@@ -89,7 +95,8 @@ export type MeterAction =
   | { type: 'pin'; id: LogId | null }
   | { type: 'focus'; focus: MeterFocus }
   | { type: 'history'; open: boolean }
-  | { type: 'copied'; result: MeterState['copied'] };
+  | { type: 'copied'; result: MeterState['copied'] }
+  | { type: 'pvp'; shown: boolean };
 
 /** Translators and formatters the meter's words are built with. */
 export interface MeterWords {
@@ -99,9 +106,25 @@ export interface MeterWords {
 }
 
 /** What the meter shows for one state and input. */
+/** What the PvP sheet draws. */
+export interface PvpShown {
+  /** The session's tally and recent events; null until native reports them. */
+  status: PvpStatus | null;
+  /** Player combat is under way. */
+  active: boolean;
+  /** Recent events listed (3..10). */
+  rows: number;
+  /** Show this session's Abyss Points and their rate. */
+  farming: boolean;
+  /** One line, like the compact strip. */
+  compact: boolean;
+}
+
 export interface MeterShown {
-  /** The sheet drawn: the party room, the compact strip or the fight. */
-  sheet: 'room' | 'strip' | 'fight';
+  /** The sheet drawn: the party room, the compact strip, the fight or player combat. */
+  sheet: 'room' | 'strip' | 'fight' | 'pvp';
+  /** PvP tracking is on and native reports it; null otherwise (no PvP view is offered). */
+  pvp: PvpShown | null;
   /**
    * A dungeon group prepares: the fight's caption leads with the Group and DPS switch, and
    * the compact strip waits for the run.
@@ -202,6 +225,9 @@ const shownReport = (pinned: LogId | null, input: MeterInput): ReportTotals | nu
 const fightOf = (pinned: LogId | null, input: MeterInput) =>
   pinned ? `saved:${pinned}` : `live:${liveReport(input)?.id ?? ''}`;
 const showsRoom = (state: MeterState) => state.room !== null && state.view === 'group';
+/** PvP tracking is on and native reports player combat; otherwise no PvP view exists. */
+const pvpOf = (input: Pick<MeterInput, 'offline'>) =>
+  input.offline?.settings?.pvp_enabled === true ? (input.offline.pvp ?? null) : null;
 
 /**
  * A finished boss fight (killed, cleared or otherwise ended), live or saved: its result
@@ -264,16 +290,22 @@ function observe(state: MeterState, input: MeterInput): MeterState {
     // An opened saved fight never outlasts a change of group or run: the DPS view of a
     // preparing group, the run and the meter after leaving all start on the live fight.
     next = { ...next, room, view: 'group', pinned: null };
-  const roomShown = showsRoom(next);
-  // The fight's History menu hangs from its caption, which the room does not draw.
-  if (roomShown && next.historyOpen) next = { ...next, historyOpen: false };
+  // Player combat takes the sheet when it starts and gives it back when it ends; between
+  // them the reader may open or close it.
+  const pvp = pvpOf(input);
+  const active = pvp?.active === true;
+  if (next.pvp.active !== active) next = { ...next, pvp: { shown: active, active } };
+  else if (!pvp && next.pvp.shown) next = { ...next, pvp: { shown: false, active } };
+  const roomShown = showsRoom(next) && !next.pvp.shown;
+  // The fight's History menu hangs from its caption, which the room and PvP do not draw.
+  if ((roomShown || next.pvp.shown) && next.historyOpen) next = { ...next, historyOpen: false };
   const fight = fightOf(next.pinned, input);
   if (next.fight !== fight) next = { ...next, fight };
   // New activity, or a hold taken or released, restarts the idle clock from the meter's
   // clock. A finished boss keeps its result readable, and the room stays readable while
   // preparing.
   const activity = combatActivity(input.status, liveReport(input));
-  const hold = finishedBoss(shownReport(next.pinned, input)) || roomShown;
+  const hold = finishedBoss(shownReport(next.pinned, input)) || roomShown || active;
   if (next.idle.activity !== activity || next.idle.hold !== hold)
     next = { ...next, idle: { activity, hold, at: input.now } };
   return next;
@@ -291,6 +323,8 @@ function apply(state: MeterState, action: MeterAction): MeterState {
       return { ...state, historyOpen: action.open };
     case 'copied':
       return { ...state, copied: action.result };
+    case 'pvp':
+      return { ...state, pvp: { ...state.pvp, shown: action.shown } };
   }
 }
 
@@ -306,6 +340,7 @@ export function meterStart(input: MeterInput): MeterState {
       historyOpen: false,
       copied: null,
       idle: { activity: '', hold: false, at: input.now },
+      pvp: { shown: false, active: false },
     },
     input,
   );
@@ -335,10 +370,19 @@ export function meterShows(
   const { pinned } = state;
   const live = liveReport(input);
   const report = shownReport(pinned, input);
-  const room = showsRoom(state);
-  // The compact strip is a fight preference: the room always shows in full, and a preparing
-  // group keeps the full meter so its switch stays in reach. The strip returns with the run.
-  const sheet = room ? 'room' : settings?.compact_strip && state.room === null ? 'strip' : 'fight';
+  const pvpStatus = pvpOf(input);
+  const pvpShown = state.pvp.shown && pvpStatus !== null;
+  const room = showsRoom(state) && !pvpShown;
+  // Player combat takes the sheet over the room and the fight while it is shown. The compact
+  // strip is a fight preference: the room always shows in full, and a preparing group keeps
+  // the full meter so its switch stays in reach. The strip returns with the run.
+  const sheet = pvpShown
+    ? 'pvp'
+    : room
+      ? 'room'
+      : settings?.compact_strip && state.room === null
+        ? 'strip'
+        : 'fight';
 
   // One native report drives the table, summary, Copy and player details: the pinned
   // fight, else the live report. Native aggregates it in the chosen target scope (every
@@ -422,6 +466,15 @@ export function meterShows(
 
   return {
     sheet,
+    pvp: pvpStatus
+      ? {
+          status: pvpStatus,
+          active: pvpStatus.active,
+          rows: settings?.pvp_max_rows ?? 5,
+          farming: settings?.pvp_show_farming ?? false,
+          compact: settings?.compact_strip ?? false,
+        }
+      : null,
     preparing: state.room !== null,
     group: { status: input.group?.status ?? null, native: input.group?.native ?? false },
     locked: input.overlay.locked,
@@ -513,6 +566,8 @@ export interface Meter extends MeterShown {
   /** Copies the shown summary; null without a clipboard. */
   copy: (() => void) | null;
   dismissDeath: () => void;
+  /** Opens (true) or closes the PvP view. */
+  showPvp: (shown: boolean) => void;
 }
 
 /**
@@ -577,6 +632,7 @@ export function useMeter({ library, copyText, ...sources }: MeterSources): Meter
     setHistoryOpen: (open) => act({ type: 'history', open }),
     copy,
     dismissDeath: recentDeath.dismiss,
+    showPvp: (shown) => act({ type: 'pvp', shown }),
   };
 }
 

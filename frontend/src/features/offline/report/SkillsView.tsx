@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Chip } from '../../../components/ui/Chip';
@@ -8,32 +8,16 @@ import { SearchInput } from '../../../components/ui/Field';
 import { Icon } from '../../../components/ui/Icon';
 import { Pressable } from '../../../components/ui/Pressable';
 import { SegmentedControl } from '../../../components/ui/SegmentedControl';
-import { UNKNOWN, type Formatters } from '../../../i18n/formatters';
-import { useFormat, useTranslation, type Translate } from '../../../i18n/provider';
+import { useFormat, useTranslation } from '../../../i18n/provider';
 import { cn } from '../../../lib/cn';
-import type { SkillCharge } from '../../../types/offline';
+import { damageTaken, key, skillStatsFromEvents, type SkillRow, type TakenRow } from '../analysis';
 import {
-  critRate,
-  damageTaken,
-  flagRate,
-  key,
-  multiRate,
-  skillStatsFromEvents,
-  type PositionalFlag,
-  type SkillRow,
-  type TakenRow,
-} from '../analysis';
-import {
-  DEFAULT_METRICS,
   DEFAULT_ORDER,
   METRIC_GROUPS,
-  parseMetrics,
-  sameMetrics,
   searchSkills,
   skillTable,
   sortOptions,
   sortSkills,
-  visibleColumns,
   type MetricGroup,
   type SkillKind,
   type SkillOrder,
@@ -46,8 +30,9 @@ import { useReport, type DetailKind } from './context';
 import { FightMoments } from './Moments';
 import { Figure, InlineSelect, Note, SkillArt, SubHeading, ViewStack, ViewTools } from './parts';
 import { PlayerSummary, PlayerTabs } from './PlayerTabs';
-import { CastCount, PartyComparison, TargetSplit } from './PlayerViews';
+import { PartyComparison, TargetSplit } from './PlayerViews';
 import { SkillDetail } from './SkillDetail';
+import { MetricPicker, needsFlags, readMetrics, skillMetrics, storeMetrics } from './skillMetrics';
 import {
   arrangeTaken,
   DEFAULT_TAKEN_ORDER,
@@ -57,37 +42,6 @@ import {
   type TakenSort,
 } from './TakenRows';
 import { TimeRange } from './TimeRange';
-
-/** The reader's choice of metric groups, kept on this computer between sessions. */
-const METRICS_KEY = 'aion-companion.report.skill-metrics';
-const readMetrics = () => {
-  try {
-    return parseMetrics(localStorage.getItem(METRICS_KEY));
-  } catch {
-    return [...DEFAULT_METRICS];
-  }
-};
-
-function chargeText(t: Translate<'reports'>, fmt: Formatters, charge: SkillCharge | null) {
-  if (charge === null) return UNKNOWN;
-  if (typeof charge === 'number') return t(($) => $.skills.chargeLevel, { level: charge });
-  return Object.entries(charge)
-    .sort((a, b) => Number(a[0]) - Number(b[0]))
-    .map(([level, count]) =>
-      t(($) => $.skills.chargeLevelCount, { level, times: fmt.number.format(count) }),
-    )
-    .join(' ');
-}
-
-/** One optional figure of a skill row; `key` is its column key in `METRIC_COLUMNS`. */
-interface Metric {
-  key: string;
-  label: string;
-  title?: string;
-  /** The value needs two tracks of the figure grid in this row. */
-  wide?: (row: SkillRow) => boolean;
-  render: (row: SkillRow) => ReactNode;
-}
 
 /**
  * Combat details of one player: who, their whole-fight output, the fight's key moments, the
@@ -173,11 +127,7 @@ export function SkillsView() {
     );
   const choose = (next: MetricGroup[]) => {
     setMetrics(next);
-    try {
-      localStorage.setItem(METRICS_KEY, JSON.stringify(next));
-    } catch {
-      // Without storage the choice lasts for this visit only.
-    }
+    storeMetrics(next);
   };
   const toggle = (row: Pick<SkillRow, 'id'>) =>
     setSelection(selected === key(row.id) ? null : { player: key(player.id), skill: key(row.id) });
@@ -219,86 +169,14 @@ export function SkillsView() {
   const outside = selected !== null && !openedRow ? nativeSkill(selected) : null;
   const flags = player.flags_observed !== null || rows.some((r) => r.flags_observed);
 
-  const flagMetric = (flag: PositionalFlag): Metric => ({
-    key: flag,
-    label: t(($) => $.skills.flag[flag]),
-    title: t(($) => $.skills.flagTitle[flag]),
-    render: (r) => fmt.pct(flagRate(r, flag)),
-  });
-  const allMetrics: Metric[] = [
-    {
-      key: 'ps',
-      label: skillKind === 'damage' ? 'DPS' : 'HPS',
-      title: t(($) => $.skills.metricTitle.pace),
-      render: (r) => fmt.number.format(value(r) / span),
-    },
-    {
-      key: 'casts',
-      label: t(($) => $.columns.casts),
-      title: t(($) => $.skills.castsTitle),
-      wide: (r) => !!r.inferred_casts,
-      render: (r) => <CastCount casts={r.casts} inferred={r.inferred_casts} />,
-    },
-    {
-      key: 'hits',
-      label: t(($) => $.columns.hits),
-      title: t(($) => $.skills.hitsTitle),
-      render: (r) => fmt.maybe(r.hits),
-    },
-    {
-      key: 'direct',
-      label: t(($) => $.skills.direct),
-      title: t(($) => $.skills.directTitle),
-      render: (r) => fmt.maybe(r.direct_hits),
-    },
-    {
-      key: 'crit',
-      label: t(($) => $.columns.crit),
-      title: t(($) => $.damage.critTitle),
-      render: (r) => fmt.pct(critRate(r)),
-    },
-    flagMetric('back'),
-    flagMetric('front'),
-    flagMetric('perfect'),
-    flagMetric('double'),
-    flagMetric('parry'),
-    {
-      key: 'multi',
-      label: t(($) => $.skills.multi),
-      title: t(($) => $.skills.multiTitle),
-      render: (r) => fmt.pct(multiRate(r)),
-    },
-    { key: 'min', label: t(($) => $.skills.min), render: (r) => fmt.maybe(r.min) },
-    { key: 'avg', label: t(($) => $.columns.avg), render: (r) => fmt.maybe(r.avg) },
-    {
-      key: 'max',
-      label: t(($) => $.skills.max),
-      render: (r) => (r.hits ? fmt.maybe(r.max) : UNKNOWN),
-    },
-    {
-      key: 'gap',
-      label: t(($) => $.skills.gap),
-      title: t(($) => $.skills.gapTitle),
-      render: (r) => fmt.seconds(r.cast_gap_ms),
-    },
-    {
-      key: 'charge',
-      label: t(($) => $.skills.charge),
-      title: t(($) => $.skills.chargeTitle),
-      wide: (r) => r.charge !== null && typeof r.charge !== 'number',
-      render: (r) => chargeText(t, fmt, r.charge),
-    },
-  ];
-  const shown = visibleColumns(metrics);
-  const figures = allMetrics.filter((metric) => shown.has(metric.key));
-  // Position and special-hit rates are the ones that need decoded hit flags.
-  const flagMetrics = metrics.includes('position') || metrics.includes('special');
+  const figures = skillMetrics(t, fmt, { kind: skillKind, spanSeconds: span, groups: metrics });
+  const flagMetrics = needsFlags(metrics);
   const orderLabel = (sort: SkillSort) =>
     sort === 'value'
       ? valueLabel
       : sort === 'name'
         ? t(($) => $.skills.orderName)
-        : (allMetrics.find((metric) => metric.key === sort)?.label ?? sort);
+        : (figures.find((metric) => metric.key === sort)?.label ?? sort);
   const openDetail = (skill: Pick<SkillRow, 'id' | 'name' | 'specialties'>) => (
     <div
       ref={detail}
@@ -478,42 +356,7 @@ export function SkillsView() {
           </ViewTools>
           <div id={metricsPanel} className="empty:hidden">
             {metricsOpen && kind !== 'taken' && (
-              <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 p-0">
-                <legend className="sr-only">{t(($) => $.skills.metricsLegend)}</legend>
-                {METRIC_GROUPS.map((group) => (
-                  <Chip
-                    key={group}
-                    size="xs"
-                    pressed={metrics.includes(group)}
-                    onPressedChange={(pressed) =>
-                      choose(
-                        METRIC_GROUPS.filter((g) => (g === group ? pressed : metrics.includes(g))),
-                      )
-                    }
-                    title={t(($) => $.skills.metricTitle[group])}
-                  >
-                    {t(($) => $.skills.metric[group])}
-                  </Chip>
-                ))}
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={sameMetrics(metrics, DEFAULT_METRICS)}
-                  title={t(($) => $.skills.metricsDefaultTitle)}
-                  onClick={() => choose([...DEFAULT_METRICS])}
-                >
-                  {t(($) => $.skills.metricsDefault)}
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={metrics.length === METRIC_GROUPS.length}
-                  title={t(($) => $.skills.metricsAllTitle)}
-                  onClick={() => choose([...METRIC_GROUPS])}
-                >
-                  {t(($) => $.skills.metricsAll)}
-                </Button>
-              </fieldset>
+              <MetricPicker metrics={metrics} onChange={choose} />
             )}
           </div>
           <div id={partyPanel} className="empty:hidden">

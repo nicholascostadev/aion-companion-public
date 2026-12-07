@@ -93,6 +93,7 @@ impl Offline {
         // corrected encounter set is complete, after any original queued writes.
         restored.root = None;
         restored.storage = None;
+        restored.pvp = Default::default();
         restored.pending_saves.clear();
         restored.pending_checkpoint = None;
         let mut completed = BTreeMap::new();
@@ -115,7 +116,7 @@ impl Offline {
             for event in batch.events {
                 restored.tick(batch.at);
                 remember(&restored, save, &mut completed);
-                restored.receive(vec![event], &context, batch.at, epoch);
+                restored.receive_combat(vec![event], &context, batch.at, epoch);
                 remember(&restored, save, &mut completed);
             }
         }
@@ -142,6 +143,7 @@ impl Offline {
             pending_saves,
             pending_checkpoint,
             persistence_error,
+            pvp,
             // Replayed. The corrected fight and what was observed on the way to it.
             // Its log is a copy, so it already has versions no reader holds.
             log: _,
@@ -180,6 +182,7 @@ impl Offline {
             pending_saves,
             pending_checkpoint,
             persistence_error,
+            pvp,
             ..restored
         };
         let replaced_provisional = !startup.provisional_ids.is_empty();

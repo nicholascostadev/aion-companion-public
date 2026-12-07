@@ -6,7 +6,7 @@ launcher and updater have separate lifecycle responsibilities.
 
 ## Native commands
 
-- `offline_status()` -> `{ settings, report, library_count, trackers, alerts, catalogue, capabilities, error, last_death }` with bounded full live detail
+- `offline_status()` -> `{ settings, report, library_count, trackers, alerts, catalogue, capabilities, error, last_death, pvp }` with bounded full live detail
 - `offline_live_status()` -> the same envelope with compact live aggregates, omitting timeline detail
 - `offline_configure({settings})` -> validated merged settings object, saved atomically
 - `offline_positions({presetId,positions:[{bar_id,x,y}]})` -> atomically merges tracker coordinates into current settings without overwriting another window's edits
@@ -20,6 +20,30 @@ launcher and updater have separate lifecycle responsibilities.
 - `offline_summary({id,multiline})` -> clipboard-ready text; null id means live report
 - `offline_copy_text({text})` -> copies up to 1 MiB through the native Windows clipboard without moving keyboard focus
 - `offline_action({action,summary?})` -> status; actions `save`, `reset`, `clear`, `open_data_folder`; `summary:true` requests compact aggregates, default full for existing callers
+- `pvp_logs({query})` -> `{items,total}` with optional `search`, `kind` (`kill`, `assist`, `death`), `offset` and `limit`
+- `pvp_log({id})` -> the saved outcome summary, participants, attribution evidence and full combat report for that outcome
+- `pvp_log_delete({ids})` -> deleted count; only selected native PvP IDs
+- `pvp_action({action})` -> PvP status; `clear` resets the live score and feed, and `reset_farming` resets the session Abyss Points counter
+
+## PvP outcomes
+
+The PvP overlay becomes active on observed combat between the local player and
+another identified player. Totals and the recent feed survive a zone change
+within the capture session. With auto-save enabled, outcomes are saved in `offline/pvp` and
+included when a native backup includes logs. Age and disk-size limits apply
+at startup. The general fight library remains independent of outcome records.
+The PvP status keeps its tracker context between fights in the same zone.
+A zone change or a new attack on a monster after PvP goes idle clears that context.
+
+The game can name a killer and killing skill in a death notice. When it
+withholds the killer, a recent damage event may identify the last hitter.
+An assist represents observed damage contribution to the player who died.
+The outcome records identify whether attribution was observed, inferred or
+unknown. Ranking Point and Abyss Point changes are matched by time only when
+there is a single nearby death. The session Abyss Points total counts observed
+increases in the character's currency balance. Until the first balance appears,
+it uses changes in the weekly earnings counter. Both sources need a baseline.
+Unknown facts are returned as null.
 
 ## Latest death
 
@@ -31,8 +55,8 @@ its `server_id` was observed together with that name, and `class` comes from a c
 For the same `at_ms`, a missing `server_id` can become known on a later poll when it is
 observed directly on the same named entity. Later party roster matches alone do not
 complete it. Once set, the server is never replaced.
-A monster or unidentified source has a null name and server. The game's death record names
-no killer, so this is the last hit, never a proven kill. It is kept apart from the fight log
+A monster or unidentified source has a null name and server. This shortcut uses the
+last hit observation. It is kept apart from the fight log
 (a reset, a fight ending or a party filter never drops it), is not saved, and is never part
 of a recording. See [Shugo.gg profile links](SHUGO_PROFILES.md).
 

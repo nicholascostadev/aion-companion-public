@@ -28,6 +28,7 @@ export const NAMESPACES = [
   'setup',
   'profile',
   'onboarding',
+  'pvp',
 ] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
@@ -54,7 +55,7 @@ export function loadCatalog(locale: string, ns: string): Promise<Messages> {
  */
 export const VIEW_NAMESPACES: Record<View, readonly Namespace[]> = {
   workspace: NAMESPACES,
-  overlay: ['common', 'live', 'reports', 'alerts', 'group'],
+  overlay: ['common', 'live', 'reports', 'alerts', 'group', 'pvp'],
   menu: ['common', 'menu', 'alerts'],
   retired: ['common'],
   trackers: ['common', 'trackers'],

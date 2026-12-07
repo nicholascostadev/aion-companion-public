@@ -38,6 +38,8 @@
     "yourSkills": "Suas habilidades",
     "backToRanking": "Voltar ao ranking de jogadores",
     "myDps": "Meu DPS",
+    "pvp": "PvP",
+    "pvpTitle": "PvP: {{kda}} abates/mortes/assistências nesta sessão",
     "skillsOf": "Habilidades de {{name}}",
     "skillsOfBack": "Habilidades de {{name}} · clique para o ranking de jogadores",
     "player": "Jogador",

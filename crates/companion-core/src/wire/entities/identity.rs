@@ -10,6 +10,47 @@ struct Binding<'a> {
     class: Option<&'static str>,
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct PvpAttributes {
+    pub item_level: Option<u32>,
+    pub combat_power: Option<u64>,
+    pub abyss_rank: Option<u8>,
+}
+
+fn player_attributes(frame: &[u8]) -> PvpAttributes {
+    let stats = &frame[frame.len().saturating_sub(512)..];
+    let mut levels = stats.windows(18).filter_map(|field| {
+        if field[..2] != [0x27, 0x02] { return None; }
+        let level = u64::from_le_bytes(field[6..14].try_into().ok()?);
+        let item_level = u32::from_le_bytes(field[14..18].try_into().ok()?);
+        ((1..=200).contains(&level) && (1..=20_000).contains(&item_level)).then_some(item_level)
+    });
+    let mut facts = PvpAttributes { item_level: levels.next().filter(|_| levels.next().is_none()), ..Default::default() };
+    let tail = &frame[frame.len().saturating_sub(40)..];
+    let Some(tag) = tail.windows(3).rposition(|part| part == [0xf4, 0xcb, 0x1f]) else { return facts };
+    let Some(fields) = tail.get(tag + 3..) else { return facts };
+    let power = |offset: usize| {
+        let bytes = fields.get(offset..offset + 9)?;
+        let value = u64::from(u32::from_le_bytes(bytes[..4].try_into().ok()?));
+        ((1..=10_000_000).contains(&value) && bytes[4..] == [0; 5]
+            && fields.len() <= offset + 10).then_some(value)
+    };
+    match (power(8), power(9)) {
+        (Some(a), None) => facts.combat_power = Some(a),
+        (Some(a), Some(_)) if !matches!(fields.get(8), Some(1 | 3)) => facts.combat_power = Some(a),
+        (None, Some(b)) if matches!(fields.get(8), Some(1 | 3)) => facts.combat_power = Some(b),
+        (None, None) if fields.get(8..12).is_some_and(|bytes| bytes != [0; 4]) => {
+            facts.combat_power = power(12);
+        }
+        _ => {}
+    }
+    if facts.combat_power.is_some() {
+        let rank = u32::from_le_bytes(fields[4..8].try_into().expect("fields with combat power"));
+        facts.abyss_rank = (1..=19).contains(&rank).then_some(rank as u8);
+    }
+    facts
+}
+
 #[derive(Clone, Default)]
 pub(super) struct AttributeIdentity {
     id: Option<u32>,
@@ -135,7 +176,23 @@ impl Entities {
                 .map(|byte| format!("{byte:02x}")).collect());
         }
         if let Some(binding) = read(frame) {
+            let peer = (!binding.local && frame[..2] == [0x45, 0x36] && frame.len() >= 200)
+                .then_some(binding.id);
             self.bind_identity(binding);
+            if let Some(id) = peer {
+                let observed = player_attributes(frame);
+                if let Some(row) = self.row(id) {
+                    let previous = row.pvp_attributes;
+                    row.pvp_attributes = PvpAttributes {
+                        combat_power: observed.combat_power.or(previous.combat_power),
+                        abyss_rank: observed.abyss_rank.or(previous.abyss_rank),
+                        item_level: observed.item_level.or(previous.item_level),
+                    };
+                    if previous != row.pvp_attributes {
+                        self.revision += 1;
+                    }
+                }
+            }
         }
         // Identity records also appear inside non-combat notices. Require their full
         // server/class/level header, and reject conflicting identities in one notice.
@@ -143,7 +200,8 @@ impl Entities {
         let opcode = u16::from_be_bytes([frame[0], frame[1]]);
         if matches!(opcode, 0x0438 | 0x0538 | 0x0238 | 0x0938 | 0x4136 | 0x4236
             | 0x0297 | 0x0197 | 0x5036 | 0xffff | 0x3336 | 0x4436 | 0x4536
-            | 0x008d | 0x2a38 | 0x2b38 | 0x2c38 | 0x468d | 0x4738 | 0x1697
+            | 0x008d | 0x2a38 | 0x2b38 | 0x2c38 | 0x048d | 0x468d | 0x4738 | 0x1697
+            | 0x73e2 | 0xa9ff | 0xabff
             | 0x0b97 | 0x1e97 | 0x0060 | 0x0160 | 0x0061
             | 0x0090 | 0x0d90 | 0x1490 | 0x0990 | 0x0191) {
             return;
@@ -173,6 +231,26 @@ impl Entities {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_peer_profile_joins_gear_power_and_rank_to_the_named_entity() {
+        let mut frame = vec![0x45, 0x36, 7, 0, 0, 0, 0, 1, 5];
+        frame.extend_from_slice(b"Rival");
+        frame.extend_from_slice(&[0; 200]);
+        frame.extend_from_slice(&[0x27, 0x02, 0, 0, 0, 0]);
+        frame.extend_from_slice(&45u64.to_le_bytes());
+        frame.extend_from_slice(&2450u32.to_le_bytes());
+        frame.extend_from_slice(&[0xf4, 0xcb, 0x1f]);
+        frame.extend_from_slice(&[0; 4]);
+        frame.extend_from_slice(&8u32.to_le_bytes());
+        frame.extend_from_slice(&250_000u32.to_le_bytes());
+        frame.extend_from_slice(&[0; 6]);
+        let mut entities = Entities::default();
+        entities.observe(&frame).unwrap();
+        assert_eq!(entities.pvp_attributes(7), (Some(2450), Some(250_000), Some(8)));
+        entities.observe(b"\x45\x36\x07\x00\x00\x00\x00\x01\x05Other").unwrap();
+        assert_eq!(entities.pvp_attributes(7), (None, None, None));
+    }
     fn reference() -> Vec<u8> {
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/self-identity-aahz.hex"))
             .trim().as_bytes().chunks_exact(2)

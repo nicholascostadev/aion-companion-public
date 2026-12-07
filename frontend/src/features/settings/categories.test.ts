@@ -47,6 +47,7 @@ describe('Settings search', () => {
     general: 'Geral',
     meter: 'Medidor',
     appearance: 'Aparência',
+    pvp: 'PvP',
     hotkeys: 'Atalhos',
     data: 'Dados',
     setup: 'Configuração',

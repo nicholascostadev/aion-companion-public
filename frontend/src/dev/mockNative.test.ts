@@ -20,6 +20,7 @@ describe('mock overlay locks', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: fresh,
       IDLE: false,
+      PVP: false,
       LONG: false,
       UPDATE: null,
       BACKUP: null,
@@ -109,6 +110,7 @@ describe('mock offline status detail', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
       IDLE: false,
+      PVP: false,
       LONG: false,
       UPDATE: null,
       BACKUP: null,
@@ -161,6 +163,7 @@ describe('mock setup and portable updates', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
       IDLE: false,
+      PVP: false,
       LONG: false,
       UPDATE: null,
       BACKUP: null,
@@ -299,6 +302,7 @@ describe('mock live and group status follow the native contract', () => {
     vi.doMock('./mockScenario', () => ({
       FRESH: false,
       IDLE: false,
+      PVP: false,
       LONG: false,
       STILL: false,
       RAID: false,

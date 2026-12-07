@@ -42,6 +42,7 @@ pub fn allowed(path: &str) -> bool {
     }
     let Some(id) = path
         .strip_prefix("offline/logs/")
+        .or_else(|| path.strip_prefix("offline/pvp/").filter(|name| name.starts_with("pvp-")))
         .and_then(|s| s.strip_suffix(".json"))
     else {
         return false;
@@ -112,18 +113,21 @@ fn paths(root: &Path, options: &Value) -> Result<Vec<String>, String> {
         }
     }
     if selected(options, "logs")? {
-        let dir = root.join("offline/logs");
-        if reparse(&root.join("offline"))? || reparse(&dir)? {
-            return Err("Log directory cannot be a link or junction".into());
-        }
-        if dir.try_exists().map_err(|e| e.to_string())? {
+        for relative in ["offline/logs", "offline/pvp"] {
+            let dir = root.join(relative);
+            if reparse(&root.join("offline"))? || reparse(&dir)? {
+                return Err("Log directory cannot be a link or junction".into());
+            }
+            if !dir.try_exists().map_err(|e| e.to_string())? {
+                continue;
+            }
             for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
                 let entry = entry.map_err(|e| e.to_string())?;
                 let name = entry.file_name().to_string_lossy().into_owned();
                 if !name.ends_with(".json") {
                     continue;
                 }
-                let path = format!("offline/logs/{name}");
+                let path = format!("{relative}/{name}");
                 if !allowed(&path) {
                     return Err(format!("Unsupported saved log name: {name}"));
                 }

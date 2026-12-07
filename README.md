@@ -46,6 +46,9 @@ Live DPS, group inspection, boss alerts and pet farming, all kept on your PC.</p
 - **Logs and reports.** Searchable encounter history with run grouping, labels and
   comparisons. Reports cover rotations, openers, buffs, death recaps, timelines and
   training-dummy sessions.
+- **PvP.** The DPS overlay switches to player combat with kills, assists, deaths,
+  damage and observed points. Local PvP history includes opponent search,
+  outcome filters, combat replays and retention settings.
 - **Group.** Roster class, level, gear score, Combat Power and readiness, with
   profiles you can inspect and compare before joining a room.
 - **In-game windows.** Borderless DPS, Group, tracker, Timers, Cube Finder and
@@ -147,7 +150,9 @@ To repair an install, quit from the tray and run Setup again. Uninstall from
 
 - **Accuracy is still being validated.** Damage values are observed, never
   guessed. Anything that happened before capture started may stay unknown until the
-  game sends it again. PvP and some regions are not yet verified.
+  game sends it again. PvP attribution can be inferred when the death notice
+  withholds the killer. Live PvP coverage across regions and modes is still being
+  validated.
 - **Releases are unsigned.** Verify the download source and checksum; never turn
   off Windows protection to run the app.
 - **Npcap is a kernel driver.** Install it only from its official site. Using a

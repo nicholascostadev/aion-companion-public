@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '../components/ui/Button';
-import { activePreset, TrackerBars } from '../features/offline/trackers';
+import { activePreset, TrackerBars, trackerFilter } from '../features/offline/trackers';
 import { useOffline } from '../hooks/useOffline';
 import { useOverlayControls } from '../hooks/useOverlay';
 import { useTranslation } from '../i18n/provider';
@@ -121,7 +121,7 @@ export default function TrackerApp() {
       <TrackerBars
         settings={settings}
         trackers={offline.status?.trackers ?? []}
-
+        filter={trackerFilter(settings, offline.status?.pvp, editing)}
         positions={positions}
         {...(editing ? { onDragStart } : {})}
       />
