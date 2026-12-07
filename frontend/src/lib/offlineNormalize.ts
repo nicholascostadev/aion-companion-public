@@ -28,6 +28,7 @@ import type {
   TrackerPreset,
   TrackerStatus,
 } from '../types/offline';
+import { normalizePvpStatus } from './pvpNormalize';
 
 /*
  * Native payloads are untrusted shapes: absent, null or malformed values become
@@ -82,6 +83,7 @@ export const DEFAULT_HOTKEYS: OfflineHotkeys = {
   copy_summary: 'Ctrl+Shift+F5',
   compact_strip: 'Ctrl+Shift+F4',
   interact_overlays: 'Ctrl+Shift+F10',
+  reset_farming: '',
 };
 
 export const LOCALES: readonly Locale[] = [
@@ -121,6 +123,13 @@ export const SETTINGS_FALLBACK: OfflineSettings = {
   alerts: [],
   boss_alerts: false,
   event_alerts: false,
+  pvp_enabled: true,
+  pvp_max_rows: 5,
+  pvp_trackers: 'fights',
+  pvp_retention: 'off',
+  pvp_retention_days: 30,
+  pvp_retention_mib: 1024,
+  pvp_show_farming: false,
 };
 
 function trackerBar(value: unknown, index: number): TrackerBar {
@@ -200,6 +209,13 @@ export function normalizeSettings(value: unknown): OfflineSettings | null {
     alerts: list(v.alerts).map(alertSchedule),
     boss_alerts: bool(v.boss_alerts) ?? f.boss_alerts,
     event_alerts: bool(v.event_alerts) ?? f.event_alerts,
+    pvp_enabled: bool(v.pvp_enabled) ?? f.pvp_enabled,
+    pvp_max_rows: Math.round(clamp(v.pvp_max_rows, 3, 10, f.pvp_max_rows)),
+    pvp_trackers: oneOf(v.pvp_trackers, ['fights', 'cooldowns', 'always'] as const, f.pvp_trackers),
+    pvp_retention: oneOf(v.pvp_retention, ['off', 'age', 'size'] as const, f.pvp_retention),
+    pvp_retention_days: clamp(v.pvp_retention_days, 1, 3650, f.pvp_retention_days),
+    pvp_retention_mib: clamp(v.pvp_retention_mib, 1, 1_048_576, f.pvp_retention_mib),
+    pvp_show_farming: bool(v.pvp_show_farming) ?? f.pvp_show_farming,
   };
 }
 
@@ -356,6 +372,11 @@ function event(value: unknown): ReportEvent | null {
   for (const key of EVENT_IDS) if (key in v) out[key] = wireId(v[key]);
   for (const key of EVENT_NUMBERS) if (key in v) out[key] = num(v[key]);
   for (const key of EVENT_FLAGS) if (key in v) out[key] = bool(v[key]);
+  // Player-combat results: kept only when native observed them, never filled in.
+  if ('outcome' in v) out.outcome = str(v.outcome);
+  if ('shield_absorbed' in v) out.shield_absorbed = num(v.shield_absorbed);
+  if ('death_killer_name' in v) out.death_killer_name = str(v.death_killer_name);
+  if ('death_killer_server' in v) out.death_killer_server = num(v.death_killer_server);
   return out;
 }
 
@@ -560,6 +581,7 @@ function statusWith<Report>(
     ),
     error: str(v.error),
     last_death: lastDeath(v.last_death),
+    pvp: normalizePvpStatus(v.pvp),
   };
 }
 

@@ -9,6 +9,7 @@ import type {
   TrackerPreset,
   TrackerStatus,
 } from '../../types/offline';
+import type { PvpStatus, PvpTrackers } from '../../types/pvp';
 
 /** Remaining time text: "~" marks calibrated/derived timers; null is an open buff. */
 export function trackerTime(status: TrackerStatus, t: Translate<'trackers'>, fmt: Formatters) {
@@ -115,6 +116,33 @@ export function TrackerChips({
   );
 }
 
+/**
+ * What the bars draw: `all` every configured slot, `running` only running cooldowns and
+ * active buffs, `none` nothing.
+ */
+export type TrackerFilter = 'all' | 'running' | 'none';
+
+/** A slot `running` keeps: a cooldown still counting down, or an active buff. */
+export const runningSlot = (timers: readonly TrackerStatus[]) =>
+  timers.some((t) => t.remaining_ms === null || t.remaining_ms > 0);
+
+/**
+ * The filter in force. Within PvP context (player combat observed in this zone, gaps between
+ * fights included) the PvP setting decides: `fights` draws the bars only while players
+ * fight, `cooldowns` keeps only running timers even between fights, `always` every slot.
+ * Outside PvP context, with tracking off, or while arranging, the bars draw as usual.
+ */
+export function trackerFilter(
+  settings: OfflineSettings | null,
+  pvp: Pick<PvpStatus, 'active' | 'context'> | null | undefined,
+  arranging: boolean,
+): TrackerFilter {
+  if (arranging || !pvp?.context || !settings?.pvp_enabled) return 'all';
+  const mode: PvpTrackers = settings.pvp_trackers;
+  if (mode === 'fights') return pvp.active ? 'all' : 'none';
+  return mode === 'cooldowns' ? 'running' : 'all';
+}
+
 interface Arrange {
   /** Overrides while a bar is being dragged in game. */
   positions?: Record<string, { x: number; y: number }>;
@@ -133,12 +161,14 @@ function Bar({
   bar,
   trackers,
   progress,
+  filter,
   positions,
   onDragStart,
 }: {
   bar: TrackerBar;
   trackers: TrackerStatus[];
   progress: (t: TrackerStatus) => number | null;
+  filter: TrackerFilter;
 } & Arrange) {
   const { t: tr } = useTranslation('trackers');
   const fmt = useFormat();
@@ -150,10 +180,15 @@ function Bar({
   const style = { left: at.x, top: at.y, '--icon-size': `${size}px` } as CSSProperties;
   const mine = trackers.filter((t) => t.bar_id === bar.id);
   // Every configured skill keeps its slot; absent cooldowns are ready, absent buffs inactive.
-  const slots = bar.skills.map((skill) => ({
-    skill,
-    running: mine.filter((t) => t.skill === skill),
-  }));
+  // In PvP context the setting may keep only running timers.
+  const slots = bar.skills
+    .map((skill) => ({
+      skill,
+      running: mine.filter((t) => t.skill === skill),
+    }))
+    .filter(({ running }) => filter !== 'running' || runningSlot(running));
+  // A narrowed bar with nothing left to show steps aside until a timer runs.
+  if (filter === 'none' || (filter === 'running' && !slots.length)) return null;
   return (
     <section
       data-appearance={bar.appearance}
@@ -266,9 +301,15 @@ function Bar({
 export function TrackerBars({
   settings,
   trackers,
+  filter = 'all',
   positions,
   onDragStart,
-}: { settings: OfflineSettings | null; trackers: TrackerStatus[] } & Arrange) {
+}: {
+  settings: OfflineSettings | null;
+  trackers: TrackerStatus[];
+  /** What the bars draw in PvP context (see {@link trackerFilter}). */
+  filter?: TrackerFilter;
+} & Arrange) {
   const progress = useLongest();
   const preset = activePreset(settings);
   if (!preset) return null;
@@ -283,6 +324,7 @@ export function TrackerBars({
             bar={bar}
             trackers={trackers}
             progress={progress}
+            filter={onDragStart ? 'all' : filter}
             {...(positions ? { positions } : {})}
             {...(onDragStart ? { onDragStart } : {})}
           />

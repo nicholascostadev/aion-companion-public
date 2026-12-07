@@ -359,6 +359,9 @@ impl Stream {
                                 | 0x0191
                                 | 0x0b61
                                 | 0x0c61
+                                | 0x73e2
+                                | 0xa9ff
+                                | 0xabff
                         ) {
                             return false;
                         }

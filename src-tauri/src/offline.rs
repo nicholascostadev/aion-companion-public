@@ -11,6 +11,22 @@ pub async fn offline_status(app: AppHandle) -> Result<Value, String> {
 pub async fn offline_live_status(app: AppHandle) -> Result<Value, String> {
     background(app, |live| live.offline_live_status()).await
 }
+#[tauri::command]
+pub async fn pvp_logs(query: Value, app: AppHandle) -> Result<Value, String> {
+    background(app, move |live| live.pvp_logs(query)).await
+}
+#[tauri::command]
+pub async fn pvp_log(id: String, app: AppHandle) -> Result<Value, String> {
+    background(app, move |live| live.pvp_log(&id)).await
+}
+#[tauri::command]
+pub async fn pvp_log_delete(ids: Vec<String>, app: AppHandle) -> Result<usize, String> {
+    background(app, move |live| live.pvp_log_delete(&ids)).await
+}
+#[tauri::command]
+pub async fn pvp_action(action: String, app: AppHandle) -> Result<Value, String> {
+    background(app, move |live| live.pvp_action(&action)).await
+}
 /// A locked, non-activating overlay copies without selecting/focusing DOM elements.
 #[tauri::command]
 pub fn offline_copy_text(text: String, app: AppHandle) -> Result<(), String> {

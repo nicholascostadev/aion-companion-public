@@ -25,6 +25,16 @@ pub struct CombatEvent {
     pub double: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parry: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shield_absorbed: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub death_killer_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub death_killer_server: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub death_killer_npc: Option<u32>,
     pub instance: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,
@@ -232,7 +242,7 @@ impl CombatLog {
         let mut hp = Vec::new();
         for e in &self.events {
             match e.kind.as_str() {
-                "buff" => {
+                "buff" | "debuff" => {
                     if let Some(index) = active.remove(&(e.target, e.instance)) {
                         let old = buffs[index]["end_ms"].as_u64().unwrap_or(u64::MAX);
                         if old >= e.at_ms && buffs[index]["skill"] == e.skill && buffs[index]["source"] == e.source {
@@ -327,7 +337,7 @@ impl CombatLog {
         for event in &self.events {
             let e = event;
             match e.kind.as_str() {
-                "buff" => {
+                "buff" | "debuff" => {
                     coverage.insert("buffs", true);
                 }
                 "hp" => {
@@ -349,6 +359,9 @@ impl CombatLog {
                     players.entry(e.target).or_default().deaths += 1;
                 }
                 "damage" | "heal" | "cast" => {
+                    if e.kind == "damage" && e.amount == 0 && e.outcome.is_some() {
+                        continue;
+                    }
                     if !eligible(e.source) && !self.actors.contains_key(&e.target) {
                         continue;
                     }

@@ -4,6 +4,8 @@ mod profiles;
 pub(crate) mod settings;
 mod startup;
 pub(crate) mod last_death;
+pub(super) mod pvp;
+pub(super) mod pvp_library;
 pub(crate) mod run_phase;
 use crate::reports::{has_boss_targets, CachedReport, LogSource, PollUpdate, ReportRequest};
 use encounter_log::EncounterLog;
@@ -51,6 +53,7 @@ pub(super) struct Offline {
     buffs: BTreeMap<(u32, u32), (u64, CombatEvent)>,
     local: Option<u32>,
     pub(crate) deaths: last_death::DeathWatch,
+    pub(super) pvp: pvp::Pvp,
     notices: VecDeque<Value>,
     pub error: Option<String>,
     last_checkpoint: u64,
@@ -168,6 +171,7 @@ impl Default for Offline {
             buffs: BTreeMap::new(),
             local: None,
             deaths: last_death::DeathWatch::default(),
+            pvp: pvp::Pvp::default(),
             notices: VecDeque::new(),
             error: None,
             last_checkpoint: 0,
@@ -274,6 +278,9 @@ impl Offline {
         let epoch_now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |t| t.as_millis() as u64);
+        if let Err(error) = self.pvp.library.initialize(root.join("pvp"), &self.settings, epoch_now) {
+            self.pvp.library.error = Some(error);
+        }
         let mut alerts = self
             .alerts_engine
             .lock()
@@ -427,6 +434,58 @@ impl Offline {
         self.log.meta().actors.insert(id, row.into_actor(id));
     }
     pub fn receive(&mut self, events: Vec<CombatEvent>, entities: &Entities, now: u64, epoch: u64) {
+        let records = self.pvp.receive(&events, entities, &mut self.players, now, epoch, self.settings["pvp_enabled"] == true);
+        self.save_pvp(records);
+        self.receive_combat(events, entities, now, epoch);
+    }
+
+    fn queue_pvp(&mut self, writes: Vec<crate::storage::Write>) {
+        if writes.is_empty() {
+            return;
+        }
+        if self.storage.is_some() {
+            self.pending_saves.push_back(writes);
+        } else {
+            for write in writes {
+                if let Err(error) = write.execute() {
+                    self.pvp.library.error = Some(error);
+                }
+            }
+        }
+    }
+
+    fn save_pvp(&mut self, records: Vec<Arc<pvp_library::Record>>) {
+        if self.settings["auto_save"] != true {
+            return;
+        }
+        let writes = records.into_iter().filter_map(|record| self.pvp.library.add(record)).collect();
+        self.queue_pvp(writes);
+    }
+
+    pub(super) fn delete_pvp(&mut self, ids: &[String]) -> Result<usize, String> {
+        if ids.len() > 10_000 || ids.iter().any(|id| !valid_id(id)) {
+            return Err("Invalid PvP record selection".into());
+        }
+        let ids = ids.iter().cloned().collect();
+        let writes = self.pvp.library.remove(&ids);
+        let count = writes.len();
+        self.queue_pvp(writes);
+        self.pvp.remove_recent(&ids);
+        Ok(count)
+    }
+
+    pub(super) fn disconnect_pvp(&mut self) {
+        let records = self.pvp.disconnect();
+        self.save_pvp(records);
+    }
+
+    pub(super) fn clear_pvp(&mut self, keep_active: bool) {
+        let records = self.pvp.settle(u64::MAX);
+        self.save_pvp(records);
+        self.pvp.clear(keep_active);
+    }
+
+    fn receive_combat(&mut self, events: Vec<CombatEvent>, entities: &Entities, now: u64, epoch: u64) {
         // Lobby snapshots often precede all combat. Remember every member now,
         // before a departure or roster clear can discard their CP and gear score.
         self.players.remember_roster(entities.group_members());
@@ -447,6 +506,9 @@ impl Offline {
         self.local = entities.local;
         self.deaths.learn(entities);
         for mut e in events {
+            if e.kind.starts_with("pvp_") || e.kind == "dispel" {
+                continue;
+            }
             // Before any fight bookkeeping can skip the event.
             self.deaths.observe(&e, entities, now, epoch);
             if e.kind == "cast" && self.local.is_none_or(|id| e.source == id) {
@@ -956,6 +1018,8 @@ impl Offline {
         }
     }
     pub fn tick(&mut self, now: u64) {
+        let records = self.pvp.settle(now);
+        self.save_pvp(records);
         let Some(origin) = self.log.origin().filter(|_| self.log.end_reason.is_none()) else {
             return;
         };
@@ -1069,6 +1133,7 @@ impl Offline {
         }
     }
     pub fn reset_connection(&mut self, now: u64, same_game: bool) {
+        self.disconnect_pvp();
         self.alert_updates
             .push_back(crate::alerts_api::Update::Reset {
                 now: crate::wall_clock(),

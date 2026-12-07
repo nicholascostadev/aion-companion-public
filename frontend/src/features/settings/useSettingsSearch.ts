@@ -56,6 +56,25 @@ export function useSettingsSearch(): SearchEntry[] {
       ],
     },
     {
+      key: 'pvp',
+      title: t(($) => $.pvp.title),
+      terms: [
+        t(($) => $.pvp.enabled),
+        t(($) => $.pvp.maxRows),
+        t(($) => $.pvp.trackers),
+        t(($) => $.pvp.farming),
+      ],
+    },
+    {
+      key: 'pvpHistory',
+      title: t(($) => $.pvp.historyTitle),
+      terms: [
+        t(($) => $.pvp.retention),
+        t(($) => $.pvp.retentionAge),
+        t(($) => $.pvp.retentionSize),
+      ],
+    },
+    {
       key: 'hotkeys',
       title: t(($) => $.hotkeysSection.title),
       terms: HOTKEY_ACTIONS.map((action) => hotkeyLabel(t, action)),

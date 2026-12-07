@@ -14,6 +14,8 @@ import { openProfileWindow } from '../services/profile';
 import { useRef, useState } from 'react';
 import { fitDpsOverlay, isNative, openDetails, startWindowDrag } from '../services/companion';
 import { copyTextNative, listLogs, readLog } from '../services/offline';
+import { openPvpEvent, runPvpAction } from '../services/pvp';
+import type { PvpActionName } from '../types/pvp';
 
 /** History lists this many recent saved fights. */
 const HISTORY_LIMIT = 8;
@@ -58,7 +60,9 @@ export default function OverlayApp() {
   const root = useRef<HTMLElement>(null);
   // A locked meter is click-through except for its controls and rows. The compact strip has
   // none; a preparing dungeon group keeps the room or the full meter instead.
-  useHitRegions(root, HIT_SELECTOR, native && meter.locked && meter.sheet !== 'strip');
+  // PvP's compact line is click-through like the strip.
+  const strip = meter.sheet === 'strip' || (meter.sheet === 'pvp' && meter.pvp?.compact === true);
+  useHitRegions(root, HIT_SELECTOR, native && meter.locked && !strip);
   // Pins the details panel to the fight on screen now; a later fight never replaces it.
   const inspect = (reportId: string, player: string) =>
     void openDetails(reportId, player).then(
@@ -68,6 +72,18 @@ export default function OverlayApp() {
   // Opens the in-game character profile window; it shows over the game like this meter.
   const openProfile = (profile: ShugoProfile) =>
     void openProfileWindow(profile).then(
+      () => setActionError(''),
+      (cause: unknown) => setActionError(String(cause)),
+    );
+  // Player combat: the next poll shows the cleared tally or counter.
+  const pvpAction = (action: PvpActionName) =>
+    void runPvpAction(action).then(
+      () => setActionError(''),
+      (cause: unknown) => setActionError(String(cause)),
+    );
+  // A row's replay opens in the workspace, on that event's detail.
+  const replay = (id: string) =>
+    void openPvpEvent(id).then(
       () => setActionError(''),
       (cause: unknown) => setActionError(String(cause)),
     );
@@ -89,6 +105,11 @@ export default function OverlayApp() {
         : {})}
       hitRef={root}
       nextAlerts={nextAlerts}
+      pvpActions={{
+        clear: () => pvpAction('clear'),
+        resetFarming: () => pvpAction('reset_farming'),
+        ...(native ? { replay } : {}),
+      }}
       {...(settings
         ? {
             onEnterStrip: () => void offline.configure({ ...settings, compact_strip: true }),

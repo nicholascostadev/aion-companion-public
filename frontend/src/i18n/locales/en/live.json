@@ -38,6 +38,8 @@
     "yourSkills": "Your skills",
     "backToRanking": "Back to the player ranking",
     "myDps": "My DPS",
+    "pvp": "PvP",
+    "pvpTitle": "PvP: {{kda}} kills/deaths/assists this session",
     "skillsOf": "Skills of {{name}}",
     "skillsOfBack": "Skills of {{name}} · click for the player ranking",
     "player": "Player",

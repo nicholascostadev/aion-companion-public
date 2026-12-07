@@ -849,6 +849,7 @@ impl LiveCapture {
                 .map_err(|_| "Capture state unavailable")?;
             let now = state.now();
             state.offline.finish("stopped", now);
+            state.offline.disconnect_pvp();
             state.cubes.reset_connection();
             state.notify_world_motion();
         }
