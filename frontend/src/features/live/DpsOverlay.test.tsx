@@ -431,29 +431,53 @@ describe('compact DPS meter', () => {
       expect(onFit).toHaveBeenLastCalledWith(tall(2));
     });
 
-    it('sizes the ranking the same way, scale included', () => {
-      // Every pixel of the meter is doubled at scale 2, its five-row cap too.
+    /** A fight where `count` players dealt damage, Member1 the most. */
+    const rankingFight = (count: number, settings?: OfflineSettings) =>
+      offline(
+        meterReport({
+          players: Array.from({ length: count }, (_, i) => ({
+            ...bryn,
+            id: 10 + i,
+            name: `Member${i + 1}`,
+            damage: 1000 - i,
+          })),
+        }),
+        settings,
+      );
+
+    it('grows the ranking to a raid of twelve, so ten players at a boss never scroll', () => {
+      const layout = layOutMeter(300);
+      onTestFinished(() => layout.restore());
+      const onFit = vi.fn<(height: number) => void>();
+      const view = render(<Meter {...props({ offline: rankingFight(5), onFit })} />);
+      // A party is as tall as it was.
+      expect(onFit).toHaveBeenLastCalledWith(tall(5));
+      // Ludra's final boss: two parties of five, every one of them in sight.
+      view.rerender(<Meter {...props({ offline: rankingFight(10), onFit })} />);
+      expect(rows()).toHaveLength(10);
+      expect(onFit).toHaveBeenLastCalledWith(tall(10));
+      // Beyond a raid the list scrolls; every row is there to scroll to.
+      view.rerender(<Meter {...props({ offline: rankingFight(14), onFit })} />);
+      expect(rows()).toHaveLength(14);
+      expect(onFit).toHaveBeenLastCalledWith(tall(12));
+      // A player's skills keep the party's five.
+      fireEvent.click(screen.getByRole('button', { name: 'Skills of Member1' }));
+      expect(onFit).toHaveBeenLastCalledWith(tall(1));
+      fireEvent.click(tab('Member1'));
+      expect(onFit).toHaveBeenLastCalledWith(tall(12));
+    });
+
+    it('sizes the ranking at every scale', () => {
+      // Every pixel of the meter is doubled at scale 2, its row cap too.
       const layout = layOutMeter(300, { zoom: 2 });
       onTestFinished(() => layout.restore());
       const onFit = vi.fn<(height: number) => void>();
       const settings = { ...SETTINGS_FALLBACK, scale: 2 };
-      const fight = (count: number) =>
-        offline(
-          meterReport({
-            players: Array.from({ length: count }, (_, i) => ({
-              ...bryn,
-              id: 10 + i,
-              name: `Member${i + 1}`,
-              damage: 1000 - i,
-            })),
-          }),
-          settings,
-        );
-      const view = render(<Meter {...props({ offline: fight(3), onFit })} />);
+      const view = render(<Meter {...props({ offline: rankingFight(3, settings), onFit })} />);
       expect(onFit).toHaveBeenLastCalledWith(tall(3) * 2);
-      view.rerender(<Meter {...props({ offline: fight(8), onFit })} />);
-      expect(rows()).toHaveLength(8);
-      expect(onFit).toHaveBeenLastCalledWith(tall(5) * 2);
+      view.rerender(<Meter {...props({ offline: rankingFight(10, settings), onFit })} />);
+      expect(rows()).toHaveLength(10);
+      expect(onFit).toHaveBeenLastCalledWith(tall(10) * 2);
     });
 
     it('asks for the same height whatever the window gives it, so a short screen scrolls', () => {
@@ -484,6 +508,20 @@ describe('compact DPS meter', () => {
       const text = onCopyText.mock.lastCall?.[0] ?? '';
       expect(text).toContain('5. Skill 5');
       expect(text).not.toContain('Skill 6');
+    });
+
+    it('copies every ranked player of a raid the meter shows', async () => {
+      const layout = layOutMeter(300);
+      onTestFinished(() => layout.restore());
+      const onCopyText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue();
+      render(<Meter {...props({ offline: rankingFight(14), onCopyText })} />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Copy summary' }));
+      });
+      const text = onCopyText.mock.lastCall?.[0] ?? '';
+      expect(text).toContain('10. Member10');
+      expect(text).toContain('12. Member12');
+      expect(text).not.toContain('Member13');
     });
 
     // Drawn at the smallest scale the strip is 22.5 px; native takes the 23 it asks for.

@@ -58,6 +58,12 @@ preference. The boss's `started_ms`, elapsed duration, DPS denominator and timer
 observations therefore begin at that boss engagement; earlier path damage and
 time are kept out. Existing boss phases retain their original encounter clock.
 
+In Ludra, the raid roster covers both miniboss arenas. The meter uses damage
+dealt to or received from Rahu or Ketu by the local character to identify their
+fight. A bounded buffer keeps verified teammates' opening hits on that boss for
+up to ten seconds. During the split, add damage counts for raid members observed
+fighting that boss. Eternal Ludra starts a new encounter with the full raid.
+
 Ordinary encounters end with `end_reason:"despawn"` when every engaged target
 has a confirmed death and an observed defeat removal (reason 3 in the `source`
 field of a `despawn` observation). The final removal timestamp fixes

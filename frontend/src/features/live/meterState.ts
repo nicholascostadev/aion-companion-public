@@ -20,7 +20,7 @@ import { preparingRoom } from '../group/model';
 import { bossProjection, dummyTimer } from '../offline/analysis';
 import { bossStatus, type BossStatus } from './bossStatus';
 import { deathShortcut, type DeathShortcut } from './lastDeath';
-import { METER_ROWS } from './meterFit';
+import { METER_ROWS, RANKING_ROWS } from './meterFit';
 import { usePinnedFight, type MeterLibrary, type PinnedFight } from './MeterHistory';
 import {
   fromReport,
@@ -557,8 +557,8 @@ export function useMeter({ library, copyText, ...sources }: MeterSources): Meter
         if (!shown.model) return;
         const text = meterSummary(shown.model, shown.focus, {
           caption: shown.caption.text,
-          // The rows the meter shows before its list scrolls.
-          rows: METER_ROWS,
+          // The rows the meter shows before its list scrolls: a raid's players, five skills.
+          rows: shown.focus.kind === 'ranking' ? RANKING_ROWS : METER_ROWS,
           t,
           fmt,
         });

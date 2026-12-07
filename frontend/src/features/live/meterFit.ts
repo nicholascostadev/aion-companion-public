@@ -4,21 +4,35 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 export const METER_ROWS = 5;
 
 /**
+ * Players the ranking grows to show before it scrolls: a raid's worth, two parties of six,
+ * so a raid's boss (Ludra's ten, for one) ranks everyone without scrolling.
+ */
+export const RANKING_ROWS = 12;
+
+/**
  * Marks the meter's scroll viewport (`[data-meter-viewport]`, the list or the room) and the
  * one element inside it that holds its content (`[data-meter-content]`) at its natural
- * height. Rows inside it are `[data-meter-row]`.
+ * height. Rows inside it are `[data-meter-row]`. The viewport's `data-meter-lines` sets how
+ * many lines it grows to show; without it, `METER_ROWS`.
  */
 const VIEWPORT = '[data-meter-viewport]';
 const CONTENT = '[data-meter-content]';
 const ROW = '[data-meter-row]';
 
+/** The lines a viewport grows to show: its `data-meter-lines`, else `METER_ROWS`. */
+function lineLimit(viewport: HTMLElement) {
+  const lines = Number(viewport.dataset.meterLines);
+  return Number.isInteger(lines) && lines > 0 ? lines : METER_ROWS;
+}
+
 /**
  * The height the meter wants to be, in CSS pixels as drawn (its scale included): its caption,
  * strips and footer as they are, and its viewport as tall as its content up to the top of the
- * sixth line of rows, so five lines show and the rest scroll. Rows side by side (a raid's
- * columns) are one line. Measured from rectangles only, so it holds whatever the window's
- * height is: a window too short for it never changes what it asks for. Without a viewport
- * (the compact strip) the meter wants its own height.
+ * line after its limit (`data-meter-lines`, five unless it says otherwise), so that many lines
+ * show and the rest scroll. Rows side by side (a raid's columns) are one line. Measured from
+ * rectangles only, so it holds whatever the window's height is: a window too short for it
+ * never changes what it asks for. Without a viewport (the compact strip) the meter wants its
+ * own height.
  */
 export function meterHeight(root: HTMLElement) {
   const box = root.getBoundingClientRect();
@@ -33,7 +47,7 @@ export function meterHeight(root: HTMLElement) {
       ),
     ),
   ].sort((a, b) => a - b);
-  const wanted = Math.min(inner.height, lines[METER_ROWS] ?? inner.height);
+  const wanted = Math.min(inner.height, lines[lineLimit(viewport)] ?? inner.height);
   return box.height - viewport.getBoundingClientRect().height + wanted;
 }
 

@@ -161,6 +161,7 @@ impl Offline {
             spawns: _,
             warm: _,
             startup: _,
+            ludra: _,
             cooldowns: _,
             buffs: _,
             local: _,

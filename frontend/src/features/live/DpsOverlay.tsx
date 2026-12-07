@@ -18,7 +18,7 @@ import { TrackerChips } from '../offline/trackers';
 import type { BossStatus } from './bossStatus';
 import { HistoryMenu } from './MeterHistory';
 import { dpsFigure } from './meterModel';
-import { useMeterFit } from './meterFit';
+import { RANKING_ROWS, useMeterFit } from './meterFit';
 import type { IdleCharacter, Meter } from './meterState';
 import { MeterViewSwitch } from './MeterViewSwitch';
 import { PreparationView } from './PreparationView';
@@ -873,14 +873,17 @@ export function DpsOverlay({
           ))}
         </dl>
       )}
-      {/* The window grows with the rows up to five (`useMeterFit`), then the list scrolls
-          under the caption and above the footer, as it does when the screen is too short.
-          Another fight or another player's skills start at the top. The list holds its last
-          row's margin (`flow-root`), so the height it measures is all the list scrolls. */}
+      {/* The window grows with the rows (`useMeterFit`): the ranking up to a raid's twelve
+          players, so a ten-player boss ranks everyone, and a player's skills up to five. Then
+          the list scrolls under the caption and above the footer, as it does when the screen
+          is too short. Another fight or another player's skills start at the top. The list
+          holds its last row's margin (`flow-root`), so the height it measures is all the list
+          scrolls. */}
       <div
         key={`${meter.fight}:${player?.id ?? ''}`}
         className="min-h-8 flex-1 overflow-y-auto"
         data-meter-viewport
+        data-meter-lines={ranking ? RANKING_ROWS : undefined}
         data-hit-clip
       >
         {idle ? (

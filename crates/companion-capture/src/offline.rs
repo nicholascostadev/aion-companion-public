@@ -1,5 +1,6 @@
 //! Durable local combat library and settings. No network client or external service.
 pub(crate) mod encounter_log;
+mod ludra;
 mod profiles;
 pub(crate) mod settings;
 mod startup;
@@ -47,6 +48,7 @@ pub(super) struct Offline {
     spawns: BTreeMap<u32, u32>,
     warm: VecDeque<CombatEvent>,
     startup: Option<startup::Startup>,
+    ludra: ludra::SplitFight,
     cooldowns: BTreeMap<u32, Cooldown>,
     buffs: BTreeMap<(u32, u32), (u64, CombatEvent)>,
     local: Option<u32>,
@@ -164,6 +166,7 @@ impl Default for Offline {
             spawns: BTreeMap::new(),
             warm: VecDeque::new(),
             startup: None,
+            ludra: ludra::SplitFight::default(),
             cooldowns: BTreeMap::new(),
             buffs: BTreeMap::new(),
             local: None,
@@ -443,12 +446,23 @@ impl Offline {
         self.tick(now);
         if self.local != entities.local {
             self.deaths = last_death::DeathWatch::default();
+            if self.local.is_some() {
+                self.ludra = ludra::SplitFight::default();
+            }
         }
         self.local = entities.local;
         self.deaths.learn(entities);
-        for mut e in events {
+        let mut replay = VecDeque::new();
+        let mut events = events.into_iter();
+        while let Some((now, mut e)) = replay.pop_front().or_else(|| {
+            let event = events.next()?;
             // Before any fight bookkeeping can skip the event.
-            self.deaths.observe(&e, entities, now, epoch);
+            self.deaths.observe(&event, entities, now, epoch);
+            Some((now, event))
+        }) {
+            if !self.scope_ludra_damage(&e, entities, now, &mut replay) {
+                continue;
+            }
             if e.kind == "cast" && self.local.is_none_or(|id| e.source == id) {
                 self.cooldowns.retain(|id, _| id / 10000 != e.skill / 10000);
             }
@@ -459,6 +473,7 @@ impl Offline {
             }
             if e.kind == "dungeon_state" {
                 if e.amount == 3 && self.dungeon == Some(e.skill) {
+                    self.ludra = ludra::SplitFight::default();
                     let ended_at = if self.kill_pending() {
                         self.defeat_time()
                     } else {
@@ -468,6 +483,7 @@ impl Offline {
                     self.run.clear();
                     self.dungeon = None;
                 } else if e.amount != 3 && self.dungeon != Some(e.skill) {
+                    self.ludra = ludra::SplitFight::default();
                     self.finish("dungeon_change", now);
                     self.run = format!("run-{}", epoch + now);
                     self.dungeon = Some(e.skill);
@@ -507,6 +523,7 @@ impl Offline {
                 }
                 if self.zone.is_some() && self.zone != e.zone_id {
                     self.finish("zone_change", now);
+                    self.ludra = ludra::SplitFight::default();
                     self.spawns.clear();
                     self.hp.clear();
                     self.vitals.clear();
@@ -1001,6 +1018,7 @@ impl Offline {
         }
         self.log.end(reason, self.log.elapsed(now));
         self.pending_end = None;
+        self.ludra.end();
         self.disengaged.clear();
         self.removed_targets.clear();
         if self.settings["auto_save"].as_bool().unwrap_or(true) {
@@ -1047,6 +1065,7 @@ impl Offline {
         self.log.reset();
         self.last_outgoing_damage = 0;
         self.pending_end = None;
+        self.ludra = ludra::SplitFight::default();
         self.disengaged.clear();
         self.removed_targets.clear();
         self.warm.retain(|event| event.kind != "damage");
@@ -1877,6 +1896,126 @@ mod tests {
             },
         );
         assert_eq!(total(&saved(ordinary)), 400);
+    }
+
+    #[test]
+    fn ludra_split_meter_keeps_the_local_boss_and_its_squad() {
+        let mut offline = Offline::default();
+        offline.settings["auto_save"] = false.into();
+        let catalogue: Catalogue =
+            serde_json::from_str(include_str!("../data/catalogue.json")).unwrap();
+        offline.catalogue = Arc::new(catalogue);
+        let mut entities = Entities::default();
+        entities.local = Some(1);
+        for (id, name) in [(2, b"Ally"), (3, b"Else")] {
+            let mut identity = vec![0x45, 0x36, id, 0, 0, 0, 0, 1, 4];
+            identity.extend(name);
+            entities.observe(&identity).unwrap();
+        }
+        entities
+            .observe(&[
+                2, 0x97, 4, b'A', b'l', b'l', b'y', 34, 0, 0, 0, 45, 0, 0, 0, 4, b'E',
+                b'l', b's', b'e', 34, 0, 0, 0, 45, 0, 0, 0,
+            ])
+            .unwrap();
+        assert!(entities.membership(2).counts() && entities.membership(3).counts());
+        let spawn = |target, skill| CombatEvent {
+            target,
+            skill,
+            ..CombatEvent::new("spawn")
+        };
+        let hit = |source, target, amount| CombatEvent {
+            source,
+            target,
+            skill: 11010000,
+            amount,
+            ..CombatEvent::new("damage")
+        };
+        let receive = |offline: &mut Offline, now, events| {
+            offline.receive(events, &entities, now, 100_000);
+        };
+        receive(
+            &mut offline,
+            1000,
+            vec![
+                CombatEvent {
+                    amount: 1,
+                    skill: 600082,
+                    ..CombatEvent::new("dungeon_state")
+                },
+                spawn(60, 2301006),
+                spawn(61, 2301007),
+                spawn(62, 2301014),
+            ],
+        );
+        receive(&mut offline, 2000, vec![hit(3, 60, 1000)]);
+        assert!(
+            offline.log.id.is_empty(),
+            "the other squad cannot start our meter"
+        );
+        receive(&mut offline, 3000, vec![hit(2, 61, 100)]);
+        receive(&mut offline, 4000, vec![hit(1, 61, 200), hit(3, 60, 1000)]);
+        receive(
+            &mut offline,
+            5000,
+            vec![
+                hit(3, 71, 1000),
+                hit(2, 72, 10),
+                CombatEvent {
+                    target: 60,
+                    ..CombatEvent::new("death")
+                },
+            ],
+        );
+        let report = offline.poll_update(5000, None).execute(None).summary;
+        assert_eq!(report["started_ms"], 103_000);
+        assert_eq!(report["duration_ms"], 2000);
+        assert_eq!(report["label"], "Abyssal Wings Ketu");
+        assert!(report["end_reason"].is_null());
+        let rankings = |report: &Value| -> Vec<(u64, u64)> {
+            report["players"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|p| {
+                    let damage = p["damage"].as_u64()?;
+                    (damage > 0).then(|| (p["id"].as_u64().unwrap(), damage))
+                })
+                .collect()
+        };
+        assert_eq!(rankings(&report), [(1, 200), (2, 110)]);
+        assert!(!offline.log.targets.contains_key(&60));
+        assert!(!offline.log.targets.contains_key(&71));
+
+        // The united raid can start Eternal Ludra even when our own hit comes later.
+        receive(
+            &mut offline,
+            6000,
+            vec![hit(3, 62, 400), hit(1, 62, 200), hit(2, 62, 100)],
+        );
+        let report = offline.report(6000);
+        assert_eq!(report["label"], "Eternal Ludra");
+        assert_eq!(rankings(&report), [(3, 400), (1, 200), (2, 100)]);
+
+        // Taking a hit identifies the arena for a local player who has yet to attack.
+        offline.clear();
+        receive(&mut offline, 7000, vec![spawn(60, 2301006), hit(3, 60, 100)]);
+        receive(
+            &mut offline,
+            8000,
+            vec![
+                hit(2, 61, 100),
+                CombatEvent {
+                    source: 60,
+                    target: 1,
+                    amount: 50,
+                    ..CombatEvent::new("damage")
+                },
+            ],
+        );
+        let report = offline.report(8000);
+        assert_eq!(report["label"], "Isolation Specialist Rahu");
+        assert_eq!(rankings(&report), [(3, 100)]);
     }
 
     #[test]
