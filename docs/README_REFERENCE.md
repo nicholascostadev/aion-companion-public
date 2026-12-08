@@ -121,9 +121,8 @@ tracker bars keeps them up. Alert sounds still play; a popup held back by a game
 window still expires 10 seconds after its alert, and maintenance-complete popups
 still appear. The companion tells play from menus by the game's mouse cursor and
 never takes a key from the game. Holding Alt to free the cursor during play keeps
-the windows. When the game runs as administrator and the companion does not,
-Windows hides Alt from the companion, so holding Alt hides them until you release
-it.
+the windows. The companion starts as administrator so it can read Alt even when
+the game runs as administrator.
 
 Press Ctrl+Shift+F10 to interact with overlays during play or while an AION menu is
 open. The Companion bar takes the foreground so the game releases the mouse. If the

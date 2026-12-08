@@ -13,8 +13,9 @@ CLI or a source checkout.
 3. Setup checks for Microsoft Edge WebView2 and installs it if missing. This step
    needs an internet connection. The bootstrapper bundled in Setup is verified
    as Microsoft-signed during packaging.
-4. Open **Aion Companion** from Start. Home and Settings include an installation
-   check and links to fix missing capture requirements.
+4. Open **Aion Companion** from Start and approve the Windows User Account Control
+   prompt when it appears. Home and Settings include an installation check and
+   links to fix missing capture requirements.
    Map artwork downloads when each map is first opened and is cached for later offline use.
 5. For live capture, download [Npcap](https://npcap.com/#download) from its official
    website. Quit the companion (**Quit**, or **Quit Aion Companion** in its tray
@@ -62,12 +63,12 @@ shared with a friend still installs and runs without repository access; uncached
 from a private release need that access. Map packs (`.acmap`) are separate release
 assets used by the app, and do not need to be extracted or installed manually.
 
-Saved logs, offline analysis, reminders and manual pet
-planning remain usable without Npcap or the game running. Running the companion as
-administrator is not the default installation requirement. A driver configured
-to restrict capture to administrators can prevent live access; follow the
+Saved logs, offline analysis, reminders and manual pet planning remain usable
+without Npcap or the game running. The companion runs as administrator by default
+so overlay shortcuts can work when AION 2 also runs as administrator. If you enter
+credentials for a different Windows account at the prompt, the app uses that
+account's saved data. For capture setup, see the
 [Npcap permissions and troubleshooting guide](https://npcap.com/guide/npcap-users-guide.html).
-The app distinguishes a missing driver from an installed driver it cannot access.
 
 ### What Npcap does
 
@@ -84,7 +85,8 @@ features. See the [official Npcap site](https://npcap.com/) and
 
 ## Portable download
 
-Download the ZIP, extract all its contents and run the included executable. Keep
+Download the ZIP, extract all its contents and run the included executable.
+Approve the Windows User Account Control prompt when it appears. Keep
 the third-party notices with it. The bare EXE is also available, but does not
 include its adjacent instructions and notices. Portable means no installation
 or shortcuts: settings still live in the normal local app-data folder, and are

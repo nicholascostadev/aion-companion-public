@@ -25,6 +25,7 @@ $readme=@"
 Aion Companion $version (Windows x64)
 
 RECOMMENDED: Open $name-setup.exe, then launch Aion Companion from Start.
+Approve the Windows User Account Control prompt when the companion opens.
 Setup installs for your Windows account, adds an uninstaller, preserves saved
 settings and combat logs, and installs Microsoft Edge WebView2 if missing.
 An internet connection is required if WebView2 needs to be installed.
@@ -33,7 +34,8 @@ Each map is verified before use. Map packs accompany this release as separate
 .acmap assets; do not extract or put them in the app's installation folder.
 Quit Aion Companion from its tray before installing an upgrade or uninstalling.
 
-PORTABLE: Extract the ZIP and open $name.exe. Maps also download on first use.
+PORTABLE: Extract the ZIP and open $name.exe. Approve the Windows User Account
+Control prompt when it appears. Maps also download on first use.
 Install WebView2 yourself if
 needed: https://developer.microsoft.com/en-us/microsoft-edge/webview2/
 The ZIP uses the same local app-data folder; it is not a self-contained data folder.
@@ -44,9 +46,8 @@ Quit Aion Companion from its tray before running Npcap Setup with its default
 options, then reopen it. If Npcap Setup stalls while starting the driver, quit
 the companion and let Setup finish. Home and Settings check driver access and
 provide setup help. Npcap is not bundled.
-Driver installation may require administrator approval. The companion does not
-require administrator access by default; restricted Npcap installations may need
-permissions adjusted. Help: https://npcap.com/guide/npcap-users-guide.html
+Driver installation may also require administrator approval.
+Help: https://npcap.com/guide/npcap-users-guide.html
 Start AION 2 and log into a character. Capture connects automatically.
 Use windowed or borderless game display for overlays. Offline logs, reminders
 and manual tracking remain available without Npcap or the game running.
