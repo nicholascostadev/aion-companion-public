@@ -259,4 +259,25 @@ describe('room height', () => {
     view.rerender(<Meter {...props(roster(12, 12), { onFit })} />);
     expect(onFit).toHaveBeenLastCalledWith(tall(5));
   });
+
+  it('shows a whole group of ten in one column, split into parties or not', () => {
+    // The default 360px meter is too narrow for two columns: the ten stack.
+    const layout = layOutMeter(300);
+    onTestFinished(() => layout.restore());
+    const onFit = vi.fn<(height: number) => void>();
+    const view = render(<Meter {...props(roster(10, 10), { onFit })} />);
+    // No party reported: one list, every member in sight.
+    expect(onFit).toHaveBeenLastCalledWith(tall(10));
+    const split = roster(10, 10);
+    split.members = split.members.map((m, i) => ({ ...m, group_index: i % 2 }));
+    view.rerender(<Meter {...props(split, { onFit })} />);
+    expect(screen.getByRole('list', { name: /^Party 2/ })).toBeTruthy();
+    expect(onFit).toHaveBeenLastCalledWith(tall(10));
+    // Seven of ten: open places count as lines too.
+    view.rerender(<Meter {...props(roster(7, 10), { onFit })} />);
+    expect(onFit).toHaveBeenLastCalledWith(tall(10));
+    // Other sizes keep the meter's five lines.
+    view.rerender(<Meter {...props(roster(6, 6), { onFit })} />);
+    expect(onFit).toHaveBeenLastCalledWith(tall(5));
+  });
 });

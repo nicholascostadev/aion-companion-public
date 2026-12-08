@@ -347,3 +347,91 @@ describe('the party room', () => {
     expect(rosterColumns(12)).toBe(2);
   });
 });
+
+describe('a group of ten in two parties', () => {
+  /** Ten members as native lists them: out of slot order, parties crossing slots. */
+  const seats: [name: string, slot: number, party: number | null, leader?: boolean][] = [
+    ['Hana', 8, 1],
+    ['Aria', 1, 0],
+    ['Jace', 10, 1],
+    ['Dara', 4, 0],
+    ['Fenn', 6, 1, true],
+    ['Gale', 7, 0],
+    ['Bryn', 2, 1],
+    ['Eda', 5, 0],
+    ['Ivo', 9, 1],
+    ['Cato', 3, 0],
+  ];
+  const ten = (patch: (seat: (typeof seats)[number]) => Partial<GroupMember> = () => ({})) =>
+    status(
+      seats.map((seat) => {
+        const [name, slot, party, leader = false] = seat;
+        return member(name, {
+          slot,
+          group_index: party,
+          leader,
+          ...patch(seat),
+        });
+      }),
+      { capacity: 10 },
+    );
+  const sections = (value: GroupStatus) =>
+    room(value).parties?.map((party) => ({
+      index: party.index,
+      names: party.cards.map((card) => card.name),
+      open: party.openSlots,
+    })) ?? null;
+
+  it('places each member in the party native reported, the leader first, then by slot', () => {
+    expect(sections(ten())).toEqual([
+      { index: 0, names: ['Aria', 'Cato', 'Dara', 'Eda', 'Gale'], open: 0 },
+      { index: 1, names: ['Fenn', 'Bryn', 'Hana', 'Ivo', 'Jace'], open: 0 },
+    ]);
+    // Every one of the ten shows before the roster scrolls.
+    expect(room(ten()).lines).toBe(10);
+  });
+
+  it('gives each party its own open places once every member is placed', () => {
+    const value = status(
+      [member('Aria', { slot: 1, group_index: 0 }), member('Bryn', { slot: 2, group_index: 1 })],
+      { capacity: 10 },
+    );
+    expect(sections(value)).toEqual([
+      { index: 0, names: ['Aria'], open: 4 },
+      { index: 1, names: ['Bryn'], open: 4 },
+    ]);
+  });
+
+  it('keeps members without a reported party visible after both, with the open places', () => {
+    // Out of range is not a reported party either.
+    const value = status(
+      [
+        member('Aria', { slot: 1, group_index: 0 }),
+        member('Bryn', { slot: 2, group_index: null }),
+        member('Cato', { slot: 3, group_index: 2 }),
+        member('Dara', { slot: 4, group_index: 1 }),
+      ],
+      { capacity: 10 },
+    );
+    expect(sections(value)).toEqual([
+      { index: 0, names: ['Aria'], open: 0 },
+      { index: 1, names: ['Dara'], open: 0 },
+      { index: null, names: ['Bryn', 'Cato'], open: 6 },
+    ]);
+  });
+
+  it('keeps one list when no party is reported, still showing all ten', () => {
+    const value = ten(() => ({ group_index: null }));
+    expect(room(value).parties).toBeNull();
+    expect(room(value).lines).toBe(10);
+    expect(room(value).cards.map((card) => card.slot)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('never splits or grows another group size, parties reported or not', () => {
+    for (const capacity of [5, 6, 12, null]) {
+      const value = { ...ten(), capacity };
+      expect(room(value).parties).toBeNull();
+      expect(room(value).lines).toBeNull();
+    }
+  });
+});

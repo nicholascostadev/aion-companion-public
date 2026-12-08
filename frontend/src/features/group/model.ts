@@ -19,6 +19,8 @@ export interface MemberCard {
   leader: boolean;
   serverId: number | null;
   slot: number | null;
+  /** The party native placed this member in (0-based), as reported; null when not reported. */
+  groupIndex: number | null;
   /** When the shown readiness was observed; null for the leader, ready by rule. */
   readyObservedMs: number | null;
 }
@@ -74,6 +76,7 @@ function memberCards(status: GroupStatus | null): MemberCard[] {
       serverId: member.server_id,
       // Native slots are 1-based (1..12); anything else is not an observed slot.
       slot: positive(member.slot),
+      groupIndex: member.group_index,
       readyObservedMs: leader ? null : positive(member.ready_observed_ms),
     };
   });
@@ -101,6 +104,52 @@ function readyCheck(status: GroupStatus | null) {
   };
 }
 
+/** A Ludra-style group: ten places, two parties of five. */
+const SPLIT_CAPACITY = 10;
+/** Places in one of a split group's parties. */
+export const PARTY_SIZE = 5;
+
+/** One section of a split roster. */
+export interface Party {
+  /** The reported 0-based party; null for members whose party was not reported. */
+  index: number | null;
+  /** The party's leader first, then slot order. */
+  cards: MemberCard[];
+  /** Empty places shown in this section. */
+  openSlots: number;
+}
+
+/**
+ * The roster as its parties, or null to keep one list. Only a group of ten whose roster
+ * reports at least one member's party (`group_index` 0 or 1) splits: array order, slots,
+ * capacity and damage never assign anyone. Members without a reported party stay visible in a
+ * section of their own after the two, and it takes the open places too, since nothing says
+ * which party they belong to.
+ */
+function rosterParties(cards: MemberCard[], capacity: number | null): Party[] | null {
+  if (capacity !== SPLIT_CAPACITY) return null;
+  const party = (card: MemberCard) =>
+    card.groupIndex === 0 || card.groupIndex === 1 ? card.groupIndex : null;
+  if (!cards.some((card) => party(card) !== null)) return null;
+  const unassigned = cards.filter((card) => party(card) === null);
+  let open = Math.max(0, capacity - cards.length);
+  const parties: Party[] = [0, 1].map((index) => {
+    const members = cards.filter((card) => party(card) === index);
+    // Every member placed: a party's open places are its own, never more than the group's.
+    const own = unassigned.length ? 0 : Math.min(open, Math.max(0, PARTY_SIZE - members.length));
+    open -= own;
+    return {
+      index,
+      // Stable: the leader moves to the top, everyone else keeps slot order.
+      cards: [...members].sort((a, b) => Number(b.leader) - Number(a.leader)),
+      openSlots: own,
+    };
+  });
+  return unassigned.length
+    ? [...parties, { index: null, cards: unassigned, openSlots: open }]
+    : parties;
+}
+
 /** Group size only when the game reported one that is consistent with the roster. */
 function knownCapacity(status: GroupStatus | null): number | null {
   const capacity = status?.capacity;
@@ -125,6 +174,13 @@ export type Freshness =
 export interface Room {
   /** Members in slot order. */
   cards: MemberCard[];
+  /** The roster split into its reported parties (`rosterParties`), or null for one list. */
+  parties: Party[] | null;
+  /**
+   * Lines of members the meter grows to show before the roster scrolls: a group of ten shows
+   * all ten, split into parties or not. Null keeps the meter's five.
+   */
+  lines: number | null;
   /** The game's ready check, when native reports it as supported. */
   check: ReturnType<typeof readyCheck>;
   capture: CaptureState;
@@ -192,6 +248,8 @@ export function groupRoom(status: GroupStatus | null, native: boolean, now: numb
   const old = (oldestAge !== null && oldestAge > READY_FRESH_MS) || untimed > 0;
   return {
     cards,
+    parties: rosterParties(cards, capacity),
+    lines: capacity === SPLIT_CAPACITY ? SPLIT_CAPACITY : null,
     check,
     capture,
     running,

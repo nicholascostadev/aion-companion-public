@@ -53,7 +53,7 @@ pub struct Member {
     pub character_id: Option<String>,
     /// 1-based party slot.
     pub slot: Option<u8>,
-    /// Never observed today; always `null`.
+    /// Zero-based party index for an observed Ludra roster seat, otherwise `null`.
     pub group_index: Option<u8>,
     /// When `ready` was last observed (epoch milliseconds).
     pub ready_observed_ms: Option<u64>,

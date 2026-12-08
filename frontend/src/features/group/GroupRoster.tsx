@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/Feedback';
@@ -16,10 +16,12 @@ import { Chevron, Comparison, ComparisonSide, ReadyMark } from './GroupIcons';
 import { InspectedProfiles } from './InspectedProfiles';
 import {
   ago,
+  PARTY_SIZE,
   roomClockTicks,
   rosterColumns,
   type Freshness,
   type MemberCard,
+  type Party,
   type Room,
 } from './model';
 
@@ -255,6 +257,54 @@ function Member({
   );
 }
 
+/**
+ * One party of a split group: a quiet caps label over a hairline, its members over its size
+ * at the end, then its rows. The section of members whose party is unknown spans the meter
+ * and lays its rows out two wide when the parties do.
+ */
+function PartySection({ party, children }: { party: Party; children: ReactNode }) {
+  const { t } = useTranslation('group');
+  const heading = useId();
+  const members = party.cards.length;
+  const known = party.index !== null;
+  return (
+    <li className={cn('min-w-0', !known && '@min-[34rem]:col-span-2')}>
+      <h3
+        id={heading}
+        className="mx-0.5 mt-0 mb-0.5 flex items-center gap-1.5 text-4xs leading-4 font-semibold tracking-caps text-ink-3 uppercase"
+        title={known ? undefined : t(($) => $.party.unknownTitle)}
+      >
+        <span className="shrink-0">
+          {known
+            ? t(($) => $.party.label, { number: (party.index ?? 0) + 1 })
+            : t(($) => $.party.unknown)}
+        </span>
+        <span className="h-px min-w-2 flex-1 bg-line-soft" aria-hidden="true" />
+        {known && (
+          <span
+            className="shrink-0 tracking-normal text-ink-2 figures"
+            aria-label={t(($) => $.party.membersOf, {
+              members,
+              count: PARTY_SIZE,
+            })}
+          >
+            {members}/{PARTY_SIZE}
+          </span>
+        )}
+      </h3>
+      <ul
+        className={cn(
+          'm-0 grid list-none grid-cols-1 gap-0.5 p-0',
+          !known && '@min-[34rem]:grid-cols-2 @min-[34rem]:gap-x-1.5',
+        )}
+        aria-labelledby={heading}
+      >
+        {children}
+      </ul>
+    </li>
+  );
+}
+
 /** An empty place in the roster: a dashed outline where a member would stand. */
 const slot =
   'grid min-h-7 place-items-center rounded-sm border border-dashed border-line-strong text-3xs text-ink-3';
@@ -295,12 +345,16 @@ export function GroupRoster({ status, room, native, error, now }: Props) {
   const lobby = status?.lobby_name?.trim();
   const inspections = status?.inspections.length ?? 0;
 
+  // Party order: a split group's parties one after the other, otherwise slot order.
+  const ordered = room.parties ? room.parties.flatMap((party) => party.cards) : cards;
+  // The tools search and sort one list; the parties show while they are closed.
+  const parties = tools ? null : room.parties;
   const shown = (() => {
     if (!tools) return cards;
     const needle = search.trim().toLocaleLowerCase();
     const filtered = needle
-      ? cards.filter((c) => `${c.name} ${c.className ?? ''}`.toLocaleLowerCase().includes(needle))
-      : cards;
+      ? ordered.filter((c) => `${c.name} ${c.className ?? ''}`.toLocaleLowerCase().includes(needle))
+      : ordered;
     const by: Record<Sort, (a: MemberCard, b: MemberCard) => number> = {
       slot: () => 0,
       gear: (a, b) => (b.gearScore ?? -1) - (a.gearScore ?? -1),
@@ -318,13 +372,45 @@ export function GroupRoster({ status, room, native, error, now }: Props) {
   const places = tools ? Math.max(1, shown.length) : cards.length + openSlots;
   const columns = rosterColumns(places);
   const rows = Math.ceil(places / 2);
+  const dim = (native && !running) || stale;
+  const member = (card: MemberCard) => (
+    <Member
+      key={card.key}
+      card={card}
+      now={now}
+      dim={dim}
+      below={below(card)}
+      compare={
+        tools
+          ? {
+              checked: compare.includes(card.key),
+              disabled: compare.length >= 2 && !compare.includes(card.key),
+              onChange: (on) =>
+                setCompare(on ? [...compare, card.key] : compare.filter((k) => k !== card.key)),
+            }
+          : undefined
+      }
+    />
+  );
+  // An open place counts as a line, as the member who takes it will.
+  const openSlotRows = (count: number, key: string) =>
+    Array.from({ length: count }, (_, i) => (
+      <li key={`${key}-${i}`} className={slot} data-meter-row>
+        {t(($) => $.roster.openSlot)}
+      </li>
+    ));
 
   return (
     <>
-      {/* The meter grows with the room up to five lines of members (`useMeterFit`), then
-          this scrolls under the caption and above the footer, as it does when the screen
-          is too short. */}
-      <div className="@container min-h-0 flex-1 overflow-y-auto" data-meter-viewport data-hit-clip>
+      {/* The meter grows with the room up to five lines of members (`useMeterFit`), or all
+          ten of a group of ten (`room.lines`), then this scrolls under the caption and above
+          the footer, as it does when the screen is too short. */}
+      <div
+        className="@container min-h-0 flex-1 overflow-y-auto"
+        data-meter-viewport
+        data-meter-lines={room.lines ?? undefined}
+        data-hit-clip
+      >
         <div className="px-1.5 pt-1 pb-1" data-meter-content>
           {(lobby || cards.length > 0) && (
             <h2
@@ -442,7 +528,21 @@ export function GroupRoster({ status, room, native, error, now }: Props) {
               />
             </div>
           )}
-          {cards.length > 0 ? (
+          {cards.length > 0 && parties ? (
+            // A group of ten as its two parties: side by side once the meter is wide enough,
+            // one above the other otherwise. Members whose party is unknown follow both.
+            <ul
+              className="m-0 grid list-none grid-cols-1 gap-x-1.5 gap-y-1 p-0 @min-[34rem]:grid-cols-2"
+              aria-label={t(($) => $.roster.label)}
+            >
+              {parties.map((party) => (
+                <PartySection key={party.index ?? 'unknown'} party={party}>
+                  {party.cards.map(member)}
+                  {openSlotRows(party.openSlots, `slot-${party.index ?? 'unknown'}`)}
+                </PartySection>
+              ))}
+            </ul>
+          ) : cards.length > 0 ? (
             <ul
               className={cn(
                 'm-0 grid list-none grid-cols-1 gap-0.5 p-0',
@@ -453,34 +553,8 @@ export function GroupRoster({ status, room, native, error, now }: Props) {
               style={{ '--group-rows': `repeat(${rows}, minmax(0, 1fr))` } as CSSProperties}
               aria-label={t(($) => $.roster.label)}
             >
-              {shown.map((card) => (
-                <Member
-                  key={card.key}
-                  card={card}
-                  now={now}
-                  dim={(native && !running) || stale}
-                  below={below(card)}
-                  compare={
-                    tools
-                      ? {
-                          checked: compare.includes(card.key),
-                          disabled: compare.length >= 2 && !compare.includes(card.key),
-                          onChange: (on) =>
-                            setCompare(
-                              on ? [...compare, card.key] : compare.filter((k) => k !== card.key),
-                            ),
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-              {!tools &&
-                Array.from({ length: openSlots }, (_, i) => (
-                  // An open place counts as a line, as the member who takes it will.
-                  <li key={`slot-${i}`} className={slot} data-meter-row>
-                    {t(($) => $.roster.openSlot)}
-                  </li>
-                ))}
+              {shown.map(member)}
+              {!tools && openSlotRows(openSlots, 'slot')}
               {tools && !shown.length && <li className={slot}>{t(($) => $.roster.noMatch)}</li>}
             </ul>
           ) : (
