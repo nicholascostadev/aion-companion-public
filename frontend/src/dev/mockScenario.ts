@@ -24,6 +24,13 @@
  *   second), so the room's two party sections can be checked against array and slot order.
  * - `?mock=pvp` is the busy evening in player combat: the meter opens on its PvP view (see
  *   `mockPvp.ts`). Plain `?mock` has the same PvP session between fights.
+ * - `?mock=abyss` is the busy evening in an Abyss zone between player fights: the meter keeps
+ *   its PvP view, idle, with no switch. `?mock=abyss-boss` is the same with a field boss
+ *   (Guardian Lord Nahma) confirmed and engaged: PvP still shows first, with the PvP and Boss
+ *   switch in its caption, and Boss opens that boss's own meter. Turn on Compact in Settings
+ *   to check the switch on both compact lines. `?mock=abyss-farming` is that boss fight
+ *   with Abyss Points gained, no player outcome recorded yet and Show Abyss Points farming
+ *   off: PvP keeps a short farming sheet that still counts Abyss Points.
  * - `?mock=failing` is the busy evening with a failing bug-report export, so the error and
  *   its window-log fallback in Settings can be checked.
  * - `?mock=update` is the busy evening on a stable build with a new release available, and
@@ -72,6 +79,18 @@ export const PREP = scenario === 'prep' || RAID || LUDRA_PREP;
 export const FAILING = scenario === 'failing';
 /** In player combat: the meter shows its PvP view. */
 export const PVP = scenario === 'pvp';
+/**
+ * In an Abyss zone between player fights (`idle`), with a field boss engaged (`boss`), or
+ * farming that boss with no player outcome recorded (`farming`).
+ */
+export const ABYSS: 'idle' | 'boss' | 'farming' | null =
+  scenario === 'abyss'
+    ? 'idle'
+    : scenario === 'abyss-boss'
+      ? 'boss'
+      : scenario === 'abyss-farming'
+        ? 'farming'
+        : null;
 /** The stable update phase to fake, or null for the default development build. */
 export const UPDATE =
   scenario === 'update' ? 'available' : scenario === 'update-ready' ? 'ready' : null;

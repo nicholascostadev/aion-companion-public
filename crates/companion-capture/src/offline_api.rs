@@ -94,6 +94,7 @@ impl LiveCapture {
             "capabilities": capabilities,
             "last_death": o.deaths.latest(),
             "pvp": o.pvp.status(&o.settings, now),
+            "abyss": if s.running { o.abyss_status() } else { Value::Null },
             "error": o.storage.as_ref().and_then(|storage| storage.error()).or_else(|| o.persistence_error.clone()).or_else(|| o.error.clone())
         });
         drop(s);
@@ -103,11 +104,13 @@ impl LiveCapture {
             let previous = cache.take();
             *cache = Some(update.execute(previous));
         }
-        status["report"] = cache
-            .as_mut()
-            .expect("Report prepared above")
-            .report(full)
-            .clone();
+        let report = cache.as_mut().expect("Report prepared above");
+        if let (Some(abyss), Some(summary)) = (status.get_mut("abyss"), &report.abyss_summary) {
+            if abyss.is_object() {
+                abyss["report"] = summary.clone();
+            }
+        }
+        status["report"] = report.report(full).clone();
         Ok(status)
     }
     pub fn offline_configure(&self, settings: Value) -> Result<Value, String> {

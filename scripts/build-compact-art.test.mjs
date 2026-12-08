@@ -46,10 +46,15 @@ test('art entries are exactly the objects that name a file', () => {
     artEntries('game-art', game).map((e) => e.file),
     ['g', 's'],
   );
-  const resource = { odyle: { file: 'o' }, cube: { file: 'c' }, gathering: { k: { file: 'k' } } };
+  const resource = {
+    odyle: { file: 'o' },
+    cube: { file: 'c' },
+    abyss_points: { file: 'a' },
+    gathering: { k: { file: 'k' } },
+  };
   assert.deepEqual(
     artEntries('resource-art', resource).map((e) => e.file),
-    ['o', 'c', 'k'],
+    ['o', 'c', 'a', 'k'],
   );
   assert.deepEqual(artEntries('pet-art', { images: [{ file: 'p' }] }), [{ file: 'p' }]);
   const board = { nodes: { common: { file: 'c' }, start_cleric: { file: 's' } } };

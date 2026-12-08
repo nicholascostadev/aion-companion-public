@@ -60,8 +60,11 @@ export default function OverlayApp() {
   const root = useRef<HTMLElement>(null);
   // A locked meter is click-through except for its controls and rows. The compact strip has
   // none; a preparing dungeon group keeps the room or the full meter instead.
-  // PvP's compact line is click-through like the strip.
-  const strip = meter.sheet === 'strip' || (meter.sheet === 'pvp' && meter.pvp?.compact === true);
+  // PvP's compact line is click-through like the strip. In the Abyss a confirmed field boss
+  // puts the PvP and Boss switch on either line, which then takes clicks.
+  const strip =
+    (meter.sheet === 'strip' || (meter.sheet === 'pvp' && meter.pvp?.compact === true)) &&
+    !meter.abyss?.boss;
   useHitRegions(root, HIT_SELECTOR, native && meter.locked && !strip);
   // Pins the details panel to the fight on screen now; a later fight never replaces it.
   const inspect = (reportId: string, player: string) =>

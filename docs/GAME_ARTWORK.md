@@ -65,12 +65,12 @@ maps: sharp 0.35.5 (libvips 8.18.7, libwebp 1.6.0), lossy WebP at effort 4 with 
 alpha kept lossless and dropped only from fully opaque images, and Lanczos-3 resampling
 where the size changes. Nothing is cropped, recoloured, repainted or generated.
 
-| Set                       | Drawn at (CSS px)                           | Delivered      | Archived  | Delivered size | Lowest PSNR |
-| ------------------------- | ------------------------------------------- | -------------- | --------- | -------------- | ----------- |
-| Class and skill icons     | 14–44 typical; tracker bars allow up to 128 | 128 × 128, q90 | 29.938 MB | 1.999 MB       | 28.75 dB    |
-| Pet portraits             | up to about 230 (collection cards)          | 256 × 256, q85 | 28.562 MB | 5.526 MB       | 24.03 dB    |
-| Odyle, cube and gathering | 28 or less; map glyphs about 14–30          | 128 × 128, q90 | 1.104 MB  | 0.117 MB       | 34.87 dB    |
-| Daevanion board nodes     | 12–72 (board zoom), 36 in the node detail   | 140 × 140, q90 | 0.594 MB  | 0.132 MB       | 32.49 dB    |
+| Set                                     | Drawn at (CSS px)                           | Delivered      | Archived  | Delivered size | Lowest PSNR |
+| --------------------------------------- | ------------------------------------------- | -------------- | --------- | -------------- | ----------- |
+| Class and skill icons                   | 14–44 typical; tracker bars allow up to 128 | 128 × 128, q90 | 29.938 MB | 1.999 MB       | 28.75 dB    |
+| Pet portraits                           | up to about 230 (collection cards)          | 256 × 256, q85 | 28.562 MB | 5.526 MB       | 24.03 dB    |
+| Odyle, cube, Abyss Points and gathering | 28 or less; map glyphs about 14–30          | 128 × 128, q90 | 1.189 MB  | 0.125 MB       | 34.87 dB    |
+| Daevanion board nodes                   | 12–72 (board zoom), 36 in the node detail   | 140 × 140, q90 | 0.594 MB  | 0.132 MB       | 32.49 dB    |
 
 PSNR is measured on colour premultiplied by alpha plus alpha, so colour hidden under fully
 transparent pixels is not counted; each set's floor (28, 23 and 33 dB) sits just below its
@@ -138,6 +138,25 @@ resource key, official source, native package path, date, and the original and d
 files, checksums and dimensions; `npm run check:art` validates all of them. It loads offline
 from the packaged app, just like the other original game icons. Underlying
 artwork remains NCSOFT's and is separate from the software and Lucide licenses.
+
+## Abyss Points
+
+The PvP overlay's Abyss Points session counter shows NCSOFT's original currency icon
+**`Icon_abysspoint`**, downloaded unchanged from the
+[official game-data CDN](https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_abysspoint.png)
+on **2026-12-08** (256 × 256 RGBA PNG). The key is the icon of the Abyss Points currency
+item, ID **930100003**, in the game data: achievement reward listings name that item with
+this icon key, and item databases built from the extracted Global client (2.0.10.0, Steam
+build 26429009) draw the same image for it. The motif, a gold ring around a blue four-pointed
+centre, matches the currency in game.
+
+The original is archived unchanged as `artwork/originals/resource-art/22ce301f76c3c6bbf26e.png`
+(SHA-256 `22ce301f76c3c6bbf26e808a9b9dcf607dd229f1f6a7533297e5db98cdf69646`, which
+`npm run check:art` pins) and delivered compact like the other resource icons.
+`frontend/src/data/resource-art.json` (`abyss_points`) records the key, official source,
+item ID, date and the original and delivered files. The icon carries the translated name
+"Abyss Points" as its accessible name, and the counter falls back to the written name if the
+image cannot load. Event rows, settings and history keep their written AP labels.
 
 ## Gathering resources
 

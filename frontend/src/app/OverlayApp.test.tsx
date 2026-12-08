@@ -255,3 +255,48 @@ describe('DPS meter window', () => {
     expect(shugo.openShugoProfile).not.toHaveBeenCalled();
   });
 });
+
+describe('DPS meter window in the Abyss', () => {
+  /** A locked compact meter in an Abyss zone, with or without a confirmed field boss. */
+  function inAbyss(boss: { id: number; npc_id: number; name: string } | null) {
+    vi.mocked(companion.readOverlayStatus).mockResolvedValue({
+      locked: true,
+      ready: true,
+      visible: true,
+      can_lock: true,
+      saved_path: '',
+      errors: [],
+    });
+    vi.mocked(offline.readOfflineLiveStatus).mockResolvedValue({
+      settings: { ...SETTINGS_FALLBACK, compact_strip: true },
+      report: reportSummary({ end_reason: null }),
+      library_count: 0,
+      trackers: [],
+      alerts: [],
+      catalogue: null,
+      capabilities: {},
+      error: null,
+      pvp: null,
+      abyss: { zone_id: 20, boss, report: null },
+    });
+  }
+
+  it('keeps the compact PvP line click-through until a field boss offers its switch', async () => {
+    inAbyss(null);
+    render(<OverlayApp />);
+    await tick();
+    await tick(500);
+    expect(document.querySelector('[data-variant="strip"][data-view="pvp"]')).toBeTruthy();
+    expect(companion.setRowRegions).not.toHaveBeenCalled();
+  });
+
+  it('takes clicks on the PvP and Boss switch of the locked compact line', async () => {
+    inAbyss({ id: 7001, npc_id: 2_400_100, name: 'Kerub Warden' });
+    render(<OverlayApp />);
+    await tick();
+    await tick(500);
+    const view = screen.getByRole('group', { name: 'Abyss view' });
+    expect(within(view).getByRole('button', { name: 'Boss' }).hasAttribute('data-hit')).toBe(true);
+    expect(companion.setRowRegions).toHaveBeenCalled();
+  });
+});

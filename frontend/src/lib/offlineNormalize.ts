@@ -1,4 +1,5 @@
 import type {
+  AbyssStatusOf,
   AlertSchedule,
   AlertStatus,
   BuffSpan,
@@ -582,6 +583,31 @@ function statusWith<Report>(
     error: str(v.error),
     last_death: lastDeath(v.last_death),
     pvp: normalizePvpStatus(v.pvp),
+    abyss: abyssStatus(v.abyss, report),
+  };
+}
+
+/** Native ids are u32 where 0 means "not observed". */
+const observedId = (value: unknown) => {
+  const n = num(value);
+  return n === null || n === 0 ? null : n;
+};
+
+/** The Abyss zone, or null outside one, when unknown or malformed. */
+function abyssStatus<Report>(
+  value: unknown,
+  report: (value: unknown) => Report | null,
+): AbyssStatusOf<Report> | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = bag(value);
+  const zone = observedId(v.zone_id);
+  if (zone === null) return null;
+  const b = bag(v.boss);
+  const id = observedId(b.id);
+  return {
+    zone_id: zone,
+    boss: id === null ? null : { id, npc_id: observedId(b.npc_id), name: str(b.name) },
+    report: id === null ? null : report(v.report),
   };
 }
 

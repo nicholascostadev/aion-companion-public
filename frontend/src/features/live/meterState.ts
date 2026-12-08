@@ -9,6 +9,7 @@ import { bossTargets, reportScope, targetMode } from '../../lib/targetScope';
 import type { GroupStatus, LiveStatus, OverlayStatus } from '../../types/companion';
 import type { PvpStatus } from '../../types/pvp';
 import type {
+  AbyssBoss,
   DpsMode,
   LastDeath,
   LogId,
@@ -30,7 +31,7 @@ import {
   type MeterModel,
   type MeterPlayer,
 } from './meterModel';
-import type { MeterView } from './MeterViewSwitch';
+import type { AbyssView, MeterView } from './MeterViewSwitch';
 
 /*
  * What the DPS meter shows right now, decided in one place: which sheet it draws (the party
@@ -87,6 +88,12 @@ export interface MeterState {
    * while the reader keeps it open; `active` is the last state native reported.
    */
   pvp: { shown: boolean; active: boolean };
+  /**
+   * The Abyss zone and field boss native last confirmed (null outside one, or with no boss),
+   * and the reader's choice between PvP and that boss's meter. A new boss, losing it or
+   * leaving the zone starts on PvP again, so detection alone never switches the view.
+   */
+  abyss: { zone: number | null; boss: number | null; view: AbyssView };
 }
 
 /** What the reader does on the meter. */
@@ -96,7 +103,8 @@ export type MeterAction =
   | { type: 'focus'; focus: MeterFocus }
   | { type: 'history'; open: boolean }
   | { type: 'copied'; result: MeterState['copied'] }
-  | { type: 'pvp'; shown: boolean };
+  | { type: 'pvp'; shown: boolean }
+  | { type: 'abyss'; view: AbyssView };
 
 /** Translators and formatters the meter's words are built with. */
 export interface MeterWords {
@@ -114,17 +122,41 @@ export interface PvpShown {
   active: boolean;
   /** Recent events listed (3..10). */
   rows: number;
-  /** Show this session's Abyss Points and their rate. */
+  /**
+   * Show this session's Abyss Points and their rate: the reader's choice, and always in the
+   * Abyss, where they are what farming earns.
+   */
   farming: boolean;
   /** One line, like the compact strip. */
   compact: boolean;
 }
 
+/** In a known Abyss zone with PvP tracking on: PvP, or the confirmed field boss's meter. */
+export interface AbyssShown {
+  zone: number;
+  /** The field boss native confirmed nearby or engaged; null offers no switch. */
+  boss: AbyssBoss | null;
+  /** The view chosen; `boss` only while that boss is confirmed. */
+  view: AbyssView;
+  /** The boss's name, or a generic name when native sent none; empty without a boss. */
+  bossName: string;
+}
+
 export interface MeterShown {
   /** The sheet drawn: the party room, the compact strip, the fight or player combat. */
   sheet: 'room' | 'strip' | 'fight' | 'pvp';
-  /** PvP tracking is on and native reports it; null otherwise (no PvP view is offered). */
+  /**
+   * PvP tracking is on and native reports it (or the Abyss, where PvP is the meter's own
+   * view); null otherwise (no PvP view is offered).
+   */
   pvp: PvpShown | null;
+  /**
+   * In a known Abyss zone with PvP tracking on: PvP is the meter's sheet, between fights too,
+   * and a confirmed field boss offers its own meter beside it. Null elsewhere.
+   */
+  abyss: AbyssShown | null;
+  /** Saved fights are offered; never on a field boss's meter, which keeps the live log's id. */
+  history: boolean;
   /**
    * A dungeon group prepares: the fight's caption leads with the Group and DPS switch, and
    * the compact strip waits for the run.
@@ -219,15 +251,36 @@ const roomOf = (input: Pick<MeterInput, 'group'>) =>
   input.group === undefined ? null : preparingRoom(input.group.status);
 
 const liveReport = (input: MeterInput) => input.offline?.report ?? null;
-/** One report drives the meter: the pinned fight, else the live report. */
-const shownReport = (pinned: LogId | null, input: MeterInput): ReportTotals | null =>
-  pinned ? input.saved.report : liveReport(input);
-const fightOf = (pinned: LogId | null, input: MeterInput) =>
-  pinned ? `saved:${pinned}` : `live:${liveReport(input)?.id ?? ''}`;
-const showsRoom = (state: MeterState) => state.room !== null && state.view === 'group';
 /** PvP tracking is on and native reports player combat; otherwise no PvP view exists. */
 const pvpOf = (input: Pick<MeterInput, 'offline'>) =>
   input.offline?.settings?.pvp_enabled === true ? (input.offline.pvp ?? null) : null;
+/**
+ * The known Abyss zone native reports while PvP tracking is on; null outside one, when
+ * unknown and when tracking is off, so the meter then behaves as anywhere else.
+ */
+const abyssOf = (input: Pick<MeterInput, 'offline'>) =>
+  input.offline?.settings?.pvp_enabled === true ? (input.offline.abyss ?? null) : null;
+/** The reader chose the confirmed field boss's meter (`observe` drops a stale choice). */
+const onBoss = (state: MeterState, input: MeterInput) =>
+  abyssOf(input)?.boss != null && state.abyss.view === 'boss';
+/** The saved fight on screen; a field boss's meter is always live. */
+const pinnedOf = (state: MeterState, input: MeterInput) =>
+  onBoss(state, input) ? null : state.pinned;
+/**
+ * One report drives the meter: the field boss's own report on its meter, else the pinned
+ * fight, else the live report.
+ */
+function shownReport(state: MeterState, input: MeterInput): ReportTotals | null {
+  if (onBoss(state, input)) return abyssOf(input)?.report ?? null;
+  return state.pinned ? input.saved.report : liveReport(input);
+}
+/** The boss's own report keeps the live log's id, so its fights are keyed apart. */
+function fightOf(state: MeterState, input: MeterInput) {
+  const abyss = abyssOf(input);
+  if (onBoss(state, input)) return `abyss:${abyss?.boss?.id}:${abyss?.report?.id ?? ''}`;
+  return state.pinned ? `saved:${state.pinned}` : `live:${liveReport(input)?.id ?? ''}`;
+}
+const showsRoom = (state: MeterState) => state.room !== null && state.view === 'group';
 
 /**
  * A finished boss fight (killed, cleared or otherwise ended), live or saved: its result
@@ -296,16 +349,25 @@ function observe(state: MeterState, input: MeterInput): MeterState {
   const active = pvp?.active === true;
   if (next.pvp.active !== active) next = { ...next, pvp: { shown: active, active } };
   else if (!pvp && next.pvp.shown) next = { ...next, pvp: { shown: false, active } };
-  const roomShown = showsRoom(next) && !next.pvp.shown;
-  // The fight's History menu hangs from its caption, which the room and PvP do not draw.
-  if ((roomShown || next.pvp.shown) && next.historyOpen) next = { ...next, historyOpen: false };
-  const fight = fightOf(next.pinned, input);
+  // In the Abyss PvP holds the sheet whatever combat does. Only the reader switches to a
+  // field boss native confirmed; a new boss, losing it or leaving the zone returns to PvP.
+  const abyss = abyssOf(input);
+  const zone = abyss?.zone_id ?? null;
+  const boss = abyss?.boss?.id ?? null;
+  if (next.abyss.zone !== zone || next.abyss.boss !== boss)
+    next = { ...next, abyss: { zone, boss, view: 'pvp' } };
+  const roomShown = abyss === null && showsRoom(next) && !next.pvp.shown;
+  // The fight's History menu hangs from its caption, which the room and PvP do not draw,
+  // and the Abyss never offers it.
+  if ((roomShown || next.pvp.shown || abyss !== null) && next.historyOpen)
+    next = { ...next, historyOpen: false };
+  const fight = fightOf(next, input);
   if (next.fight !== fight) next = { ...next, fight };
   // New activity, or a hold taken or released, restarts the idle clock from the meter's
-  // clock. A finished boss keeps its result readable, and the room stays readable while
-  // preparing.
+  // clock. A finished boss keeps its result readable, the room stays readable while
+  // preparing, and the Abyss keeps PvP (or the field boss) on screen between fights.
   const activity = combatActivity(input.status, liveReport(input));
-  const hold = finishedBoss(shownReport(next.pinned, input)) || roomShown || active;
+  const hold = finishedBoss(shownReport(next, input)) || roomShown || active || abyss !== null;
   if (next.idle.activity !== activity || next.idle.hold !== hold)
     next = { ...next, idle: { activity, hold, at: input.now } };
   return next;
@@ -325,6 +387,8 @@ function apply(state: MeterState, action: MeterAction): MeterState {
       return { ...state, copied: action.result };
     case 'pvp':
       return { ...state, pvp: { ...state.pvp, shown: action.shown } };
+    case 'abyss':
+      return { ...state, abyss: { ...state.abyss, view: action.view } };
   }
 }
 
@@ -341,6 +405,7 @@ export function meterStart(input: MeterInput): MeterState {
       copied: null,
       idle: { activity: '', hold: false, at: input.now },
       pvp: { shown: false, active: false },
+      abyss: { zone: null, boss: null, view: 'pvp' },
     },
     input,
   );
@@ -367,12 +432,19 @@ export function meterShows(
   const hideNames = settings?.hide_names ?? false;
   const mode = settings?.dps_mode ?? 'encounter';
   const scope = targetMode(settings);
-  const { pinned } = state;
-  const live = liveReport(input);
-  const report = shownReport(pinned, input);
+  const abyss = abyssOf(input);
+  const bossView = onBoss(state, input);
+  const pinned = pinnedOf(state, input);
+  // On the field boss's meter its own report stands in for the live one: the boss line,
+  // dummy timer and idle card follow what the meter shows.
+  const report = shownReport(state, input);
+  const live = bossView ? (abyss?.report ?? null) : liveReport(input);
   const pvpStatus = pvpOf(input);
-  const pvpShown = state.pvp.shown && pvpStatus !== null;
-  const room = showsRoom(state) && !pvpShown;
+  // In the Abyss PvP is the sheet unless the reader chose the field boss; mobs, a preparing
+  // group and the end of player combat never take it.
+  const pvpShown = abyss ? !bossView : state.pvp.shown && pvpStatus !== null;
+  const preparing = abyss === null && state.room !== null;
+  const room = abyss === null && showsRoom(state) && !pvpShown;
   // Player combat takes the sheet over the room and the fight while it is shown. The compact
   // strip is a fight preference: the room always shows in full, and a preparing group keeps
   // the full meter so its switch stays in reach. The strip returns with the run.
@@ -380,9 +452,12 @@ export function meterShows(
     ? 'pvp'
     : room
       ? 'room'
-      : settings?.compact_strip && state.room === null
+      : settings?.compact_strip && !preparing
         ? 'strip'
         : 'fight';
+  const abyssBossName = abyss?.boss
+    ? (abyss.boss.name ?? t(($) => $.overlay.abyss.unknownBoss))
+    : '';
 
   // One native report drives the table, summary, Copy and player details: the pinned
   // fight, else the live report. Native aggregates it in the chosen target scope (every
@@ -402,7 +477,10 @@ export function meterShows(
     ? null
     : bossStatus(bossProjection(live), (live?.end_reason ?? null) !== null);
   const bossName = boss ? (boss.name ?? t(($) => $.overlay.unknownTarget)) : '';
-  const caption = targetCaption(report, scope, t);
+  // The field boss's meter counts that boss alone, so it is named before its first hit too.
+  const caption = bossView
+    ? { text: abyssBossName, title: abyssBossName }
+    : targetCaption(report, scope, t);
   const seconds = settings?.fade_after_seconds ?? 0;
   const faded = seconds > 0 && !state.idle.hold && input.now - state.idle.at >= seconds * 1000;
   // Capture runs in the background from app launch; the meter only reports its state.
@@ -435,19 +513,23 @@ export function meterShows(
         : t(($) => $.overlay.empty.savedUnavailable)
       : !ranking
         ? t(($) => $.overlay.empty.noDamage)
-        : bossMet
-          ? t(($) => $.overlay.empty.noBossDamage)
-          : capture === 'capturing' || pinned
-            ? t(($) => $.overlay.empty.waitingForCombat)
-            : capture === 'error'
-              ? t(($) => $.overlay.empty.captureUnavailable)
-              : t(($) => $.overlay.empty[capture]);
+        : bossView
+          ? t(($) => $.overlay.empty.abyssBoss, { name: abyssBossName })
+          : bossMet
+            ? t(($) => $.overlay.empty.noBossDamage)
+            : capture === 'capturing' || pinned
+              ? t(($) => $.overlay.empty.waitingForCombat)
+              : capture === 'error'
+                ? t(($) => $.overlay.empty.captureUnavailable)
+                : t(($) => $.overlay.empty[capture]);
   const emptyHint =
     pinned || bossMet || model?.players.length
       ? ''
-      : capture === 'capturing'
-        ? t(($) => $.overlay.empty.hitTarget)
-        : tc(($) => $.capture.hint[capture]);
+      : bossView
+        ? t(($) => $.overlay.empty.abyssBossHint)
+        : capture === 'capturing'
+          ? t(($) => $.overlay.empty.hitTarget)
+          : tc(($) => $.capture.hint[capture]);
   const opacity = settings?.opacity ?? 1;
   // Idle: the live ranking with nobody on it and no boss met. The character takes the empty
   // list's place until the first hit; hidden names keep it private, as the rows do. Live
@@ -455,7 +537,13 @@ export function meterShows(
   const local = input.status.local_character ?? null;
   const namesShown = settings !== null && !hideNames;
   const idle =
-    !pinned && ranking && !bossMet && !model?.players.length && namesShown && local?.name
+    !pinned &&
+    !bossView &&
+    ranking &&
+    !bossMet &&
+    !model?.players.length &&
+    namesShown &&
+    local?.name
       ? {
           name: local.name,
           class: canonicalClass(local.class) ?? local.class ?? null,
@@ -466,16 +554,26 @@ export function meterShows(
 
   return {
     sheet,
-    pvp: pvpStatus
+    pvp:
+      pvpStatus || abyss
+        ? {
+            status: pvpStatus,
+            active: pvpStatus?.active ?? false,
+            rows: settings?.pvp_max_rows ?? 5,
+            farming: abyss !== null || (settings?.pvp_show_farming ?? false),
+            compact: settings?.compact_strip ?? false,
+          }
+        : null,
+    abyss: abyss
       ? {
-          status: pvpStatus,
-          active: pvpStatus.active,
-          rows: settings?.pvp_max_rows ?? 5,
-          farming: settings?.pvp_show_farming ?? false,
-          compact: settings?.compact_strip ?? false,
+          zone: abyss.zone_id,
+          boss: abyss.boss,
+          view: bossView ? 'boss' : 'pvp',
+          bossName: abyssBossName,
         }
       : null,
-    preparing: state.room !== null,
+    history: abyss === null,
+    preparing,
     group: { status: input.group?.status ?? null, native: input.group?.native ?? false },
     locked: input.overlay.locked,
     faded,
@@ -501,7 +599,9 @@ export function meterShows(
     mine: focus.kind === 'player' && focus.id === localId,
     me: model?.everyone.find((p) => p.local) ?? null,
     idle,
-    detailsId: pinned ?? model?.reportId ?? null,
+    // Full details reads a fight by its id, which the field boss's report shares with the
+    // whole live fight, so the boss's meter offers none.
+    detailsId: bossView ? null : (pinned ?? model?.reportId ?? null),
     caption,
     // The boss bar already names its target; the caption then says what the meter counts
     // instead of naming it twice. Several targets keep their name in the caption.
@@ -512,8 +612,9 @@ export function meterShows(
     trackers: input.overlay.trackers_requested ? [] : (input.offline?.trackers ?? []),
     empty,
     emptyHint,
-    // Hidden names hide the death shortcut too: it names a character.
-    death: pinned || hideNames ? null : input.death,
+    // Hidden names hide the death shortcut too: it names a character. The field boss's meter
+    // stays on that boss.
+    death: pinned || hideNames || bossView ? null : input.death,
     profileLinks: !hideNames,
     historyOpen: state.historyOpen,
     copied: state.copied?.ok === true,
@@ -568,6 +669,8 @@ export interface Meter extends MeterShown {
   dismissDeath: () => void;
   /** Opens (true) or closes the PvP view. */
   showPvp: (shown: boolean) => void;
+  /** In the Abyss: shows PvP or the confirmed field boss's meter. */
+  chooseAbyss: (view: AbyssView) => void;
 }
 
 /**
@@ -633,6 +736,7 @@ export function useMeter({ library, copyText, ...sources }: MeterSources): Meter
     copy,
     dismissDeath: recentDeath.dismiss,
     showPvp: (shown) => act({ type: 'pvp', shown }),
+    chooseAbyss: (view) => act({ type: 'abyss', view }),
   };
 }
 

@@ -47,6 +47,24 @@
     },
     "psnr_db": 34.87
   },
+  "abyss_points": {
+    "file": "e68eca62d419461e10b2.webp",
+    "sha256": "e68eca62d419461e10b272ef24aeb051f5469bf47bf2ccc48f557a355ada0088",
+    "width": 128,
+    "height": 128,
+    "original_key": "Icon_abysspoint",
+    "source": "https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_abysspoint.png",
+    "item_id": 930100003,
+    "verified_at": "2026-12-08",
+    "original": {
+      "file": "22ce301f76c3c6bbf26e.png",
+      "sha256": "22ce301f76c3c6bbf26e808a9b9dcf607dd229f1f6a7533297e5db98cdf69646",
+      "width": 256,
+      "height": 256,
+      "format": "PNG"
+    },
+    "psnr_db": 35.6
+  },
   "gathering": {
     "Icon_Item_Gather_Od_L_lv2_02a": {
       "file": "4167bd9074c334b96d98.webp",

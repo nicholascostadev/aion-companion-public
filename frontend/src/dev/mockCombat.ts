@@ -3,7 +3,7 @@ import liveContract from '../../../fixtures/contracts/live_status.json';
 import { logOutcome } from '../features/offline/libraryModel';
 import { normalizeGroupStatus } from '../lib/groupStatusNormalize';
 import { normalizeLiveStatus } from '../lib/liveStatusNormalize';
-import { FRESH, IDLE, LONG, LUDRA, LUDRA_PREP, PREP, RAID } from './mockScenario';
+import { ABYSS, FRESH, IDLE, LONG, LUDRA, LUDRA_PREP, PREP, RAID } from './mockScenario';
 import type {
   CaptureCounters,
   CaptureStats,
@@ -283,7 +283,7 @@ const LIVE_PARTY = LUDRA ? LUDRA_PARTY : PARTY;
 
 /** Boss attack skill from the bundled catalogue. */
 const BOSS_ATTACK = { id: 1224560, name: 'Attack' };
-const TARGET_ENTITY = 9001;
+export const TARGET_ENTITY = 9001;
 
 interface TargetSpec {
   npc_id: number;
@@ -776,11 +776,15 @@ const LIVE_SPEC: FightSpec = {
   started_ms: BOOT - 134_000,
   duration_ms: 134_000,
   heroes: LIVE_PARTY,
-  target: LUDRA ? boss(2301014, 'Eternal Ludra', 1.5) : boss(2300218, 'Divine Auldor', 1.65, 300),
+  target: LUDRA
+    ? boss(2301014, 'Eternal Ludra', 1.5)
+    : ABYSS === 'boss' || ABYSS === 'farming'
+      ? boss(2600093, 'Guardian Lord Nahma', 1.4)
+      : boss(2300218, 'Divine Auldor', 1.65, 300),
   seed: 7,
   end_reason: null,
   zone_id: null,
-  run_id: LUDRA ? 'run-ludra' : 'run-auldor',
+  run_id: LUDRA ? 'run-ludra' : ABYSS ? null : 'run-auldor',
   party_id: 41,
 };
 

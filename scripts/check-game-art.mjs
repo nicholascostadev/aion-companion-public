@@ -155,6 +155,17 @@ if (
 )
   throw new Error('Unverified original Hidden Cube artwork');
 await verifyCompact('resource-art', cube, 'Hidden Cube artwork');
+const abyssPoints = resourceArt.abyss_points;
+if (
+  abyssPoints?.original_key !== 'Icon_abysspoint' ||
+  abyssPoints.source !==
+    'https://assets.playnccdn.com/static-aion2-gamedata/resources/Icon_abysspoint.png' ||
+  abyssPoints.item_id !== 930100003 ||
+  abyssPoints.original?.sha256 !==
+    '22ce301f76c3c6bbf26e808a9b9dcf607dd229f1f6a7533297e5db98cdf69646'
+)
+  throw new Error('Unverified original Abyss Points artwork');
+await verifyCompact('resource-art', abyssPoints, 'Abyss Points artwork');
 const gathering = await readJson('frontend/src/data/gathering-spawns.json');
 const gatheringKeys = new Set(gathering.resources.map((r) => r.icon_key).filter(Boolean));
 const gatheringArt = resourceArt.gathering;
@@ -693,5 +704,5 @@ for (const [id, entry] of Object.entries(manifest.skills)) {
 }
 await verifyCompactFiles('game-art');
 console.log(
-  `Verified ${Object.keys(manifest.classes).length} class icons, ${bases} skill entries, ${variants} native variants, ${files.size} class/skill images, ${petMapArt.images.length} original map tiles, ${mapOverviews.size} map overviews, ${petPortraitIds.size} original pet portraits, ${petTypeFiles.size} original pet type icons, ${statFiles.size} original stat emblems, ${daevanionKeys.length} original Daevanion node images, ${gatheringKeys.size} original gathering icons, and original Odyle and Hidden Cube icons.`,
+  `Verified ${Object.keys(manifest.classes).length} class icons, ${bases} skill entries, ${variants} native variants, ${files.size} class/skill images, ${petMapArt.images.length} original map tiles, ${mapOverviews.size} map overviews, ${petPortraitIds.size} original pet portraits, ${petTypeFiles.size} original pet type icons, ${statFiles.size} original stat emblems, ${daevanionKeys.length} original Daevanion node images, ${gatheringKeys.size} original gathering icons, and original Odyle, Hidden Cube and Abyss Points icons.`,
 );

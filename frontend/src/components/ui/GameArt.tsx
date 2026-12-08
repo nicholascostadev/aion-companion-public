@@ -71,6 +71,32 @@ export function OdyleIcon({ label, size = 13 }: { label: string; size?: number }
   );
 }
 
+/**
+ * Original Abyss Points currency artwork (`Icon_abysspoint`), named by `label`. If the bundled
+ * image fails it renders `fallback`, by default the written name.
+ */
+export function AbyssPointsIcon({
+  label,
+  size = 13,
+  fallback = label,
+  className,
+}: {
+  label: string;
+  size?: number;
+  fallback?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <ArtImage
+      src={`/resource-art/${resourceArt.abyss_points.file}`}
+      size={size}
+      label={label}
+      fallback={fallback}
+      className={cn('object-contain', className)}
+    />
+  );
+}
+
 /** Original red Hidden Cube artwork (`P_Img_HiddenCube_01_V04`), for HTML and SVG `<image>`. */
 export const cubeArtSrc = `/resource-art/${resourceArt.cube.file}`;
 
