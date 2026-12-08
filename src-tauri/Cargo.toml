@@ -1,6 +1,6 @@
 [package]
 name = "aion-companion"
-version = "0.7.68"
+version = "0.7.69"
 edition = "2021"
 license = "MIT"
 
