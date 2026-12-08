@@ -13,6 +13,8 @@ mod capture_commands;
 mod crash;
 mod cubes;
 mod diagnostics;
+#[cfg(windows)]
+mod elevation;
 mod finder_preferences;
 mod focus;
 mod game_window;
@@ -51,6 +53,12 @@ fn main() {
     diagnostics::install_panic_hook();
     backups::await_previous_process().expect("Could not complete recovery restart");
     let _instance = instance::Guard::acquire().expect("Could not start Aion Companion");
+    #[cfg(windows)]
+    if !elevation::is_administrator() {
+        // The elevated process must be able to acquire the capture guard itself.
+        drop(_instance);
+        elevation::relaunch();
+    }
     crash::install();
     tauri::Builder::default()
         .register_asynchronous_uri_scheme_protocol("map-art", |context, request, responder| {

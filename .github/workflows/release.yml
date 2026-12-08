@@ -80,7 +80,7 @@ jobs:
             cat > release-notes.md <<EOF
           [Download Windows installer](https://github.com/${GH_REPO}/releases/download/${RELEASE_TAG}/AionCompanion-${RELEASE_VERSION}-windows-x64-setup.exe) · [Portable ZIP](https://github.com/${GH_REPO}/releases/download/${RELEASE_TAG}/AionCompanion-${RELEASE_VERSION}-windows-x64.zip)
 
-          Run Setup, then open Aion Companion from Start. Setup handles WebView2 if needed; an internet connection is required for that step. Live capture also needs [Npcap](https://npcap.com/#download), installed separately; quit Aion Companion before running Npcap Setup, then reopen it. Home and Settings guide driver setup. Use windowed or borderless AION 2 for overlays.
+          Run Setup, then open Aion Companion from Start and approve the Windows User Account Control prompt when it appears. Setup installs WebView2 if needed and requires an internet connection for that step. For live capture, quit Aion Companion, install [Npcap](https://npcap.com/#download) separately, then reopen the app. Use windowed or borderless AION 2 for overlays.
 
           Map artwork downloads when first opened and stays cached for offline use. Target: Windows 10/11 x64. No developer tools are needed. Private release downloads require repository access; use browser sign-in. GitHub CLI is needed for automatic private updates and first-use private map downloads. See the [installation guide](https://github.com/${GH_REPO}/blob/master/docs/INSTALLATION.md) for requirements, portable updates and troubleshooting. Quit the tray app before running Setup again. Windows may warn on unsigned releases; verify the source and publisher before running.
 

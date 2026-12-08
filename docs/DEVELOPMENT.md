@@ -16,6 +16,7 @@ bash dev.sh dev
 ```
 
 The command sets up the Dev shortcut and runs Tauri with Vite on port 1421.
+Approve the Windows User Account Control prompt when the desktop app starts.
 Frontend edits update open Dev windows. Rust file watching is disabled: native
 code edits never automatically rebuild or restart capture. Quit Dev yourself and
 run the command again when ready to load native changes. The main window title and Dev badge

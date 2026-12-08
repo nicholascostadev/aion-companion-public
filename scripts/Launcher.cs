@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -39,11 +40,39 @@ internal static class Launcher
             || String.Equals(path, Path.Combine(workspace, @"target\live\debug\aion-companion.exe"), StringComparison.OrdinalIgnoreCase));
     }
     private delegate bool WindowCallback(IntPtr window, IntPtr data);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int processId);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref int size);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, IntPtr data);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextW(IntPtr window, StringBuilder text, int length);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+
+    private static string ProcessPath(int processId)
+    {
+        // Limited access lets the unelevated launcher and installer find an elevated app.
+        const uint QueryLimitedInformation = 0x1000;
+        IntPtr handle = OpenProcess(QueryLimitedInformation, false, processId);
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            var path = new StringBuilder(32768);
+            int size = path.Capacity;
+            return QueryFullProcessImageName(handle, 0, path, ref size) ? path.ToString() : null;
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    private static ProcessStartInfo DesktopStartInfo(string executable, bool overlay)
+    {
+        return new ProcessStartInfo(executable, overlay ? "--overlay" : "") {
+            WorkingDirectory = Path.GetDirectoryName(executable),
+            UseShellExecute = true,
+            Verb = "runas"
+        };
+    }
+
     private static IntPtr Workspace(int processId)
     {
         IntPtr found = IntPtr.Zero;
@@ -351,28 +380,30 @@ internal static class Launcher
                 if (!held) throw new IOException("Another app launch is still finishing. Try again shortly.");
                 try
                 {
+                    bool appRunning = false;
                     foreach (var process in Process.GetProcessesByName("aion-companion"))
                     using (process)
                     {
-                        string path;
-                        try { path = Path.GetFullPath(process.MainModule.FileName); }
-                        catch { continue; }
-                        bool owned = Owned(path, root, workspace);
-                        if (!owned) continue;
-                        IntPtr window = Workspace(process.Id);
+                        string path = ProcessPath(process.Id);
+                        if (path == null || !Owned(path, root, workspace)) continue;
                         // A launch/build is never permission to interrupt gameplay,
                         // including across channels, versions and native Dev hosts.
                         if (preparing)
                             throw new IOException("Aion Companion is running and has been left open. Native Dev was not started. Keep playing; use a browser mock preview while coding, or quit the tray app yourself when ready to test another build.");
                         // build --run must also leave the player's focus alone.
-                        if (!overlay && !standalone && window != IntPtr.Zero)
+                        if (overlay || standalone) return 0;
+                        appRunning = true;
+                        // A directly launched or live Dev app may have a waiting
+                        // unelevated parent. Keep looking for the workspace window.
+                        IntPtr window = Workspace(process.Id);
+                        if (window != IntPtr.Zero)
                         {
                             ShowWindow(window, 9); // SW_RESTORE, including a hidden workspace.
                             SetForegroundWindow(window);
+                            return 0;
                         }
-                        return 0;
                     }
-                    if (preparing) return 0;
+                    if (appRunning || preparing) return 0;
                     if (live)
                     {
                         string script = Path.Combine(workspace, "build.ps1");
@@ -386,11 +417,15 @@ internal static class Launcher
                         return 0;
                     }
                     if (!development) TryMaintainInstallation(root, null);
-                    using (var started = Process.Start(new ProcessStartInfo(executable, overlay ? "--overlay" : "") {
-                        WorkingDirectory = Path.GetDirectoryName(executable),
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    }))
+                    Process desktop;
+                    try { desktop = Process.Start(DesktopStartInfo(executable, overlay)); }
+                    catch (Win32Exception error)
+                    {
+                        const int ErrorCancelled = 1223;
+                        if (error.NativeErrorCode == ErrorCancelled) return 1;
+                        throw;
+                    }
+                    using (var started = desktop)
                     {
                         if (started == null) throw new IOException("Windows could not start Aion Companion.");
                         for (int i = 0; i < 40; i++)
@@ -428,9 +463,12 @@ internal static class Launcher
             string name = process.ProcessName;
             if (!name.Equals("aion-companion", StringComparison.OrdinalIgnoreCase)
                 && !name.Equals("Aion Companion", StringComparison.OrdinalIgnoreCase)) continue;
-            string path;
-            try { path = Path.GetFullPath(process.MainModule.FileName); }
-            catch { if (!process.HasExited) return 1; else continue; }
+            string path = ProcessPath(process.Id);
+            if (path == null)
+            {
+                if (!process.HasExited) return 1;
+                continue;
+            }
             if (path.StartsWith(versions, StringComparison.OrdinalIgnoreCase)
                 || path.Equals(root + "Aion Companion.exe", StringComparison.OrdinalIgnoreCase)) return 1;
         }

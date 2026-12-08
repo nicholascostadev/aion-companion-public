@@ -58,6 +58,15 @@ internal static class LifecycleSmoke {
     private static int Main() {
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string fixture = Path.Combine(root, @"versions\active\aion-companion.exe");
+        var desktopStart = typeof(Launcher).GetMethod("DesktopStartInfo", BindingFlags.Static | BindingFlags.NonPublic);
+        foreach (bool overlay in new[] { false, true }) {
+            var info = (ProcessStartInfo)desktopStart.Invoke(null, new object[] { fixture, overlay });
+            if (!info.UseShellExecute || info.Verb != "runas" || info.FileName != fixture
+                || info.WorkingDirectory != Path.GetDirectoryName(fixture)
+                || info.Arguments != (overlay ? "--overlay" : "")) {
+                throw new Exception("Desktop launch did not request elevation with the expected arguments.");
+            }
+        }
         File.WriteAllText(Path.Combine(root, "channel.txt"), "development");
         // A different published build must be left pending while capture runs.
         string candidate = Path.Combine(root, @"versions\candidate\aion-companion.exe");
@@ -102,7 +111,7 @@ internal static class LifecycleSmoke {
     if ($LASTEXITCODE -ne 0) { throw 'Lifecycle driver compilation failed.' }
     & $driver
     if ($LASTEXITCODE -ne 0) { throw 'Development interrupted the active companion.' }
-    Write-Output 'PASS active capture survives native Dev preparation, live/standalone shortcuts and stable/Dev launches; idle preparation remains available.'
+    Write-Output 'PASS desktop launch requests elevation, active capture is reused, and idle Dev preparation remains available.'
 
     # Exercise the actual host with isolated platform/tool adapters. This never
     # starts Tauri, binds a port, publishes a shortcut or opens a real profile.
