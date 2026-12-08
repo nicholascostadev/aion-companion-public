@@ -6,7 +6,7 @@ launcher and updater have separate lifecycle responsibilities.
 
 ## Native commands
 
-- `offline_status()` -> `{ settings, report, library_count, trackers, alerts, catalogue, capabilities, error, last_death, pvp }` with bounded full live detail
+- `offline_status()` -> `{ settings, report, library_count, trackers, alerts, catalogue, capabilities, error, last_death, pvp, abyss }` with bounded full live detail
 - `offline_live_status()` -> the same envelope with compact live aggregates, omitting timeline detail
 - `offline_configure({settings})` -> validated merged settings object, saved atomically
 - `offline_positions({presetId,positions:[{bar_id,x,y}]})` -> atomically merges tracker coordinates into current settings without overwriting another window's edits
@@ -44,6 +44,18 @@ there is a single nearby death. The session Abyss Points total counts observed
 increases in the character's currency balance. Until the first balance appears,
 it uses changes in the weekly earnings counter. Both sources need a baseline.
 Unknown facts are returned as null.
+
+## Abyss overlay
+
+`abyss` is null until capture observes entry to a Reshanta layer, and clears on
+zone exit or disconnect. In Reshanta it contains `{zone_id, boss, report}`.
+`boss` is null or `{id, npc_id, name}` for a field boss observed in local view
+or damaged by the local player. The NPC must be in the bundled field boss
+roster for the current map. The overlay offers a separate boss view and keeps
+PvP selected by default. `abyss.report` is null until the live encounter
+contains damage to that boss. The compact report includes only damage dealt
+to or received from that boss. The ordinary report and saved logs keep their
+existing target scope.
 
 ## Latest death
 

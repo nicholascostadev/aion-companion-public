@@ -82,7 +82,12 @@ export function artEntries(name, manifest) {
     ];
   if (name === 'pet-art') return manifest.images;
   if (name === 'daevanion-art') return Object.values(manifest.nodes);
-  return [manifest.odyle, manifest.cube, ...Object.values(manifest.gathering)];
+  return [
+    manifest.odyle,
+    manifest.cube,
+    manifest.abyss_points,
+    ...Object.values(manifest.gathering),
+  ];
 }
 
 /** The archived original of an entry: its own file before the first compact delivery. */

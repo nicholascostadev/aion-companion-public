@@ -285,6 +285,113 @@ describe('player combat', () => {
     expect(shown.pvp).toMatchObject({ active: true, rows: 8, farming: true });
     expect(shown.pvp?.status?.kills).toBe(1);
   });
+
+  describe('in an Abyss zone', () => {
+    const kerub = { id: 7001, npc_id: 2_400_100, name: 'Kerub Warden' };
+    const bossFight = meterReport({ id: 'fight-abyss', targets: [boss('Kerub Warden', 74_600)] });
+    /** Native in the Abyss: PvP status, the zone and the confirmed field boss, if any. */
+    const abyss = (
+      active: boolean,
+      found: typeof kerub | null = null,
+      extra: Patch = {},
+      report: CombatReport | null = null,
+    ): MeterInput => {
+      const base = fighting(active, extra);
+      return {
+        ...base,
+        offline: { ...base.offline!, abyss: { zone_id: 20, boss: found, report } },
+      };
+    };
+    const choose = (to: 'pvp' | 'boss'): MeterAction => ({ type: 'abyss', view: to });
+
+    it('keeps PvP on screen when player combat ends', () => {
+      expect(run(abyss(true), abyss(false)).sheet).toBe('pvp');
+    });
+
+    it('opens on PvP between fights, whatever mobs or a preparing group do', () => {
+      expect(run(abyss(false)).sheet).toBe('pvp');
+      expect(run(abyss(false, null, { room: room(outside) })).sheet).toBe('pvp');
+      expect(run(abyss(false, null, { report: bossFight })).sheet).toBe('pvp');
+      expect(run(abyss(false)).preparing).toBe(false);
+    });
+
+    it('stays lit between fights with fading on', () => {
+      const fade = { fade_after_seconds: 5, fade_opacity: 0.2, opacity: 0.9 };
+      const later = { ...abyss(false, null, { settings: fade }), now: 60_000 };
+      const shown = run(abyss(true, null, { settings: fade }), later);
+      expect(shown.sheet).toBe('pvp');
+      expect(shown.faded).toBe(false);
+      expect(shown.opacity).toBe(0.9);
+    });
+
+    it('counts Abyss Points there whatever the farming preference says', () => {
+      const off = { settings: { pvp_show_farming: false } };
+      expect(run(abyss(false, kerub, off)).pvp?.farming).toBe(true);
+      expect(run(fighting(true, off)).pvp?.farming).toBe(false);
+    });
+
+    it('leaves the meter as before while PvP tracking is off', () => {
+      expect(run(abyss(false, null, { settings: { pvp_enabled: false } })).sheet).toBe('fight');
+      expect(run(abyss(false, kerub, { settings: { pvp_enabled: false } })).abyss).toBeNull();
+    });
+
+    it('offers the field boss without switching to it', () => {
+      const shown = run(abyss(false), abyss(false, kerub));
+      expect(shown.sheet).toBe('pvp');
+      expect(shown.abyss).toMatchObject({ view: 'pvp', boss: kerub });
+      expect(run(abyss(false)).abyss).toMatchObject({ view: 'pvp', boss: null });
+    });
+
+    it("shows the boss's own report once chosen, and keeps the choice through polls", () => {
+      const steps = [abyss(false, kerub), choose('boss')];
+      expect(run(...steps).sheet).toBe('fight');
+      const held = run(
+        ...steps,
+        abyss(true, kerub, {}, bossFight),
+        abyss(false, kerub, {}, bossFight),
+      );
+      expect(held.sheet).toBe('fight');
+      expect(held.report?.id).toBe('fight-abyss');
+      expect(held.caption.text).toBe('Kerub Warden');
+      expect(run(...steps, abyss(false, kerub, {}, bossFight), choose('pvp')).sheet).toBe('pvp');
+    });
+
+    it('names the boss and waits while it has no report', () => {
+      const shown = run(abyss(false, kerub), choose('boss'));
+      expect(shown.report).toBeNull();
+      expect(shown.caption.text).toBe('Kerub Warden');
+      expect(shown.idle).toBeNull();
+      expect(shown.empty).toBe('No damage to Kerub Warden yet');
+    });
+
+    it('offers no saved fights, details or last death that would mix other fights in', () => {
+      const death: DeathShortcut = { at: 0, name: 'Kaelith', class: 'Assassin', profile: null };
+      const shown = run({ ...abyss(false, kerub, {}, bossFight), death }, choose('boss'));
+      expect(shown.history).toBe(false);
+      expect(shown.detailsId).toBeNull();
+      expect(shown.death).toBeNull();
+      expect(run({ ...abyss(false, kerub, {}, bossFight), death }).death).toBe(death);
+      expect(run({ ...input(), death }).death).toBe(death);
+    });
+
+    it('returns to PvP when the boss is lost or another one is met', () => {
+      const chosen = [abyss(false, kerub), choose('boss')];
+      expect(run(...chosen, abyss(false)).sheet).toBe('pvp');
+      expect(run(...chosen, abyss(false), abyss(false, kerub)).sheet).toBe('pvp');
+      expect(run(...chosen, abyss(false, { ...kerub, id: 7002 })).sheet).toBe('pvp');
+    });
+
+    it('gives the meter back on leaving the zone', () => {
+      expect(run(abyss(false), fighting(false)).sheet).toBe('fight');
+      expect(run(abyss(true), fighting(true)).sheet).toBe('pvp');
+      expect(run(abyss(false, kerub), choose('boss'), fighting(false)).abyss).toBeNull();
+    });
+
+    it('keeps the compact preference on both views', () => {
+      expect(run(abyss(false, kerub, { settings: strip })).sheet).toBe('pvp');
+      expect(run(abyss(false, kerub, { settings: strip }), choose('boss')).sheet).toBe('strip');
+    });
+  });
 });
 
 describe("the reader's Group or DPS choice", () => {

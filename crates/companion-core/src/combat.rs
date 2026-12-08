@@ -203,7 +203,7 @@ struct Player {
 impl CombatLog {
     /// Only the endpoints used by the meter's recent HP slope, at most two per
     /// target. Keep the full HP timeline exclusive to detailed reports.
-    fn summary_hp<'a>(&'a self, last: BTreeMap<u32, &'a CombatEvent>) -> Vec<Value> {
+    fn summary_hp<'a>(&'a self, last: BTreeMap<u32, &'a CombatEvent>, start: u64) -> Vec<Value> {
         if last.is_empty() {
             return Vec::new();
         }
@@ -232,7 +232,7 @@ impl CombatLog {
             samples.push(latest);
         }
         samples.sort_by_key(|e| e.at_ms);
-        samples.into_iter().map(|e| json!({"entity":e.target,"at_ms":e.at_ms,"current":e.current_hp,"max":e.max_hp.or_else(||self.targets.get(&e.target).and_then(|t|t.max_hp))})).collect()
+        samples.into_iter().map(|e| json!({"entity":e.target,"at_ms":e.at_ms.saturating_sub(start),"current":e.current_hp,"max":e.max_hp.or_else(||self.targets.get(&e.target).and_then(|t|t.max_hp))})).collect()
     }
     /// Add timelines to a summary produced from this same immutable log snapshot.
     /// Cached live reports reuse their aggregates instead of computing them twice.
@@ -309,7 +309,38 @@ impl CombatLog {
         party_only: bool,
         boss_only: bool,
     ) -> Value {
-        let duration = self.duration_ms.max(1000);
+        self.summarize(catalogue, now_ms, party_only, boss_only, None)
+    }
+
+    /// A live view of one field boss inside a fight that can also contain PvP or other NPCs.
+    pub fn target_summary(
+        &self,
+        catalogue: &Catalogue,
+        now_ms: u64,
+        party_only: bool,
+        target: u32,
+    ) -> Value {
+        self.summarize(catalogue, now_ms, party_only, false, Some(target))
+    }
+
+    fn summarize(
+        &self,
+        catalogue: &Catalogue,
+        now_ms: u64,
+        party_only: bool,
+        boss_only: bool,
+        selected: Option<u32>,
+    ) -> Value {
+        let start = selected
+            .and_then(|id| {
+                self.events
+                    .iter()
+                    .find(|e| e.kind == "damage" && e.target == id && e.amount > 0)
+                    .map(|e| e.at_ms)
+            })
+            .unwrap_or(0);
+        let duration_ms = self.duration_ms.saturating_sub(start);
+        let duration = duration_ms.max(1000);
         // Completed encounters keep their final rolling rate when polled later.
         let now_ms = if self.end_reason.is_some() {
             self.duration_ms
@@ -319,8 +350,10 @@ impl CombatLog {
         let mut players: BTreeMap<u32, Player> = BTreeMap::new();
         let eligible =
             |id: u32| !party_only || self.actors.get(&id).is_some_and(|a| a.local || a.party);
-        let target_ok =
-            |id: u32| !boss_only || self.targets.get(&id).is_some_and(|t| t.boss || t.dummy);
+        let target_ok = |id: u32| match selected {
+            Some(target) => id == target,
+            None => !boss_only || self.targets.get(&id).is_some_and(|t| t.boss || t.dummy),
+        };
         let mut coverage = BTreeMap::from([
             ("damage", false),
             ("healing", false),
@@ -342,7 +375,8 @@ impl CombatLog {
                 }
                 "hp" => {
                     coverage.insert("hp", true);
-                    if e.current_hp.is_some()
+                    if selected.is_none_or(|id| id == e.target)
+                        && e.current_hp.is_some()
                         && self.targets.contains_key(&e.target)
                         && last_hp
                             .get(&e.target)
@@ -354,11 +388,18 @@ impl CombatLog {
                 "position" => {
                     coverage.insert("positions", true);
                 }
-                "death" if eligible(e.target) && self.actors.contains_key(&e.target) => {
+                "death"
+                    if e.at_ms >= start
+                        && eligible(e.target)
+                        && self.actors.contains_key(&e.target) =>
+                {
                     coverage.insert("deaths", true);
                     players.entry(e.target).or_default().deaths += 1;
                 }
                 "damage" | "heal" | "cast" => {
+                    if e.at_ms < start {
+                        continue;
+                    }
                     if e.kind == "damage" && e.amount == 0 && e.outcome.is_some() {
                         continue;
                     }
@@ -368,6 +409,7 @@ impl CombatLog {
                     // Only recorded actors can be ranked; monsters remain sources in Taken events.
                     let player_source = self.actors.contains_key(&e.source);
                     if e.kind == "damage"
+                        && selected.is_none_or(|id| id == e.source)
                         && self.actors.contains_key(&e.target)
                         && eligible(e.target)
                     {
@@ -497,10 +539,10 @@ impl CombatLog {
         let mut list = Vec::new();
         let mut highlights = Vec::new();
         if biggest.0 > 0 {
-            highlights.push(json!({"kind":"biggest_hit","player":biggest.1,"value":biggest.0,"at_ms":biggest.2}));
+            highlights.push(json!({"kind":"biggest_hit","player":biggest.1,"value":biggest.0,"at_ms":biggest.2.saturating_sub(start)}));
         }
         if let Some((id, at)) = first_hit {
-            highlights.push(json!({"kind":"first_hit","player":id,"value":0,"at_ms":at}));
+            highlights.push(json!({"kind":"first_hit","player":id,"value":0,"at_ms":at.saturating_sub(start)}));
         }
         for (id, p) in players {
             let info = self.actors.get(&id).cloned().unwrap_or_else(|| ActorInfo {
@@ -623,7 +665,15 @@ impl CombatLog {
             list.push(row);
         }
         list.sort_by_key(|p| std::cmp::Reverse(p["damage"].as_u64().unwrap_or(0)));
-        json!({"id":self.id,"schema_version":self.schema_version,"label":self.label,"started_ms":self.started_ms,"duration_ms":self.duration_ms,"end_reason":self.end_reason,"zone_id":self.zone_id,"run_id":self.run_id,"party_id":self.party_id,"players":list,"targets":self.targets.values().collect::<Vec<_>>(),"events":[],"buffs":[],"hp":self.summary_hp(last_hp),"highlights":highlights,"warnings":self.warnings,"coverage":coverage,"event_count":self.events.len(),"detail_level":"summary","events_truncated":false,"event_window_start_ms":null})
+        let targets: Vec<_> = self
+            .targets
+            .values()
+            .filter(|t| selected.is_none_or(|id| id == t.id))
+            .collect();
+        let label = selected
+            .and_then(|id| self.targets.get(&id))
+            .map_or(self.label.as_str(), |target| target.name.as_str());
+        json!({"id":self.id,"schema_version":self.schema_version,"label":label,"started_ms":self.started_ms.saturating_add(start),"duration_ms":duration_ms,"end_reason":self.end_reason,"zone_id":self.zone_id,"run_id":self.run_id,"party_id":self.party_id,"players":list,"targets":targets,"events":[],"buffs":[],"hp":self.summary_hp(last_hp,start),"highlights":highlights,"warnings":self.warnings,"coverage":coverage,"event_count":self.events.len(),"detail_level":"summary","events_truncated":false,"event_window_start_ms":null})
     }
 }
 

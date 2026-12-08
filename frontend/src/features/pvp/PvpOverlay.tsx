@@ -1,6 +1,6 @@
 import type { CSSProperties, HTMLAttributes, Ref } from 'react';
 import { StatusDot } from '../../components/ui/Badge';
-import { ClassIcon } from '../../components/ui/GameArt';
+import { AbyssPointsIcon, ClassIcon } from '../../components/ui/GameArt';
 import { Icon } from '../../components/ui/Icon';
 import { OverlayCaption, overlayWindow, WindowButton } from '../../components/ui/Overlay';
 import { Pressable } from '../../components/ui/Pressable';
@@ -11,6 +11,7 @@ import { cn } from '../../lib/cn';
 import { rowChrome } from '../../lib/playerRow';
 import type { PvpSummary } from '../../types/pvp';
 import type { Meter } from '../live/meterState';
+import { AbyssViewSwitch } from '../live/MeterViewSwitch';
 import {
   abyssRank,
   attributionNote,
@@ -25,7 +26,18 @@ import {
 import { SameWidth } from './SameWidth';
 
 interface Props {
-  meter: Pick<Meter, 'pvp' | 'locked' | 'hotkeys' | 'problem' | 'hideNames' | 'faded' | 'showPvp'>;
+  meter: Pick<
+    Meter,
+    | 'pvp'
+    | 'abyss'
+    | 'locked'
+    | 'hotkeys'
+    | 'problem'
+    | 'hideNames'
+    | 'faded'
+    | 'showPvp'
+    | 'chooseAbyss'
+  >;
   /** The meter's opacity and scale. */
   style: CSSProperties;
   hitRef?: Ref<HTMLElement> | undefined;
@@ -59,6 +71,13 @@ const kindTag = {
  * caption, the session tally (kills, deaths, assists, damage dealt and taken, ranking
  * points), the Abyss Points counter when chosen, then the latest events. A row opens its
  * replay in the workspace. A figure the game did not send is a dash, never a zero.
+ *
+ * In the Abyss it is the meter's own sheet, between fights too, with no way back to the DPS
+ * meter; a field boss native confirms adds the PvP and Boss switch to its caption, or to its
+ * compact line, which then takes clicks while locked. Abyss Points always show there. Until
+ * the session records a player outcome, farming mobs or a boss there leaves out the empty
+ * list and its replay hint, so the sheet ends after the tally and Abyss Points and the
+ * window fits that height; the first outcome brings the list back.
  */
 export function PvpOverlay({
   meter,
@@ -89,6 +108,10 @@ export function PvpOverlay({
     : t(($) => $.overlay.resetFarming);
   const stateLabel = live ? t(($) => $.overlay.inCombat) : t(($) => $.overlay.outOfCombat);
   const backTitle = t(($) => $.overlay.backToMeter);
+  const { abyss } = meter;
+  const bossSwitch = abyss?.boss ? (
+    <AbyssViewSwitch view="pvp" bossName={abyss.bossName} onChange={meter.chooseAbyss} />
+  ) : null;
 
   if (pvp.compact)
     return (
@@ -111,7 +134,7 @@ export function PvpOverlay({
           <StatusDot live={live} className="size-1.5 text-current" />
           <span className="sr-only">{stateLabel}</span>
         </span>
-        <Icon name="pvp" size={12} className="shrink-0 text-accent" />
+        {bossSwitch ?? <Icon name="pvp" size={12} className="shrink-0 text-accent" />}
         <span
           className="inline-flex items-baseline gap-0.5 font-semibold figures"
           title={t(($) => $.overlay.kdaTitle, { kills, deaths, assists })}
@@ -142,9 +165,16 @@ export function PvpOverlay({
               ap,
             )}
           >
-            <small className="text-3xs font-semibold text-ink-3">
-              {t(($) => $.figures.apShort)}
-            </small>
+            <AbyssPointsIcon
+              label={t(($) => $.figures.abyssPoints)}
+              size={14}
+              className="self-center"
+              fallback={
+                <small className="text-3xs font-semibold text-ink-3">
+                  {t(($) => $.figures.apShort)}
+                </small>
+              }
+            />
             {maybe(ap, (n) => fmt.integer.format(n))}
             <span className="text-3xs text-ink-3">
               {t(($) => $.figures.perHour, {
@@ -155,14 +185,16 @@ export function PvpOverlay({
         )}
         {!locked && (
           <span className="ml-auto flex shrink-0">
-            <WindowButton
-              size="2xs"
-              onClick={() => meter.showPvp(false)}
-              title={backTitle}
-              aria-label={backTitle}
-            >
-              <Icon name="meter" size={13} />
-            </WindowButton>
+            {!abyss && (
+              <WindowButton
+                size="2xs"
+                onClick={() => meter.showPvp(false)}
+                title={backTitle}
+                aria-label={backTitle}
+              >
+                <Icon name="meter" size={13} />
+              </WindowButton>
+            )}
             {onExitStrip && (
               <WindowButton
                 size="2xs"
@@ -179,6 +211,8 @@ export function PvpOverlay({
     );
 
   const recent = (status?.recent ?? []).slice(0, pvp.rows);
+  // Farming in the Abyss with no player outcome recorded: no list to wait on.
+  const farmingOnly = abyss !== null && recent.length === 0;
   const problem = meter.problem || status?.error || '';
   const lockLabel = locked ? t(($) => $.overlay.locked) : t(($) => $.overlay.unlocked);
 
@@ -204,9 +238,15 @@ export function PvpOverlay({
         >
           <StatusDot live={live} className="size-1.5 text-current" />
         </span>
+        {/* The switch's pressed PvP segment names the view in place of the title. */}
+        {bossSwitch}
         <span className="flex min-w-0 shrink-[4] items-center gap-1.5">
-          <Icon name="pvp" size={12} className="shrink-0 text-accent" />
-          <b className="truncate text-xs font-semibold text-ink">{t(($) => $.overlay.title)}</b>
+          {!bossSwitch && (
+            <>
+              <Icon name="pvp" size={12} className="shrink-0 text-accent" />
+              <b className="truncate text-xs font-semibold text-ink">{t(($) => $.overlay.title)}</b>
+            </>
+          )}
           <span
             className={cn(
               'shrink-0 text-3xs font-semibold tracking-caps uppercase',
@@ -228,17 +268,19 @@ export function PvpOverlay({
               <Icon name="eraser" size={12} />
             </WindowButton>
           )}
-          <WindowButton
-            size="2xs"
-            data-hit
-            className="bg-accent-soft text-accent"
-            aria-pressed
-            onClick={() => meter.showPvp(false)}
-            title={backTitle}
-            aria-label={t(($) => $.overlay.title)}
-          >
-            <Icon name="pvp" size={12} />
-          </WindowButton>
+          {!abyss && (
+            <WindowButton
+              size="2xs"
+              data-hit
+              className="bg-accent-soft text-accent"
+              aria-pressed
+              onClick={() => meter.showPvp(false)}
+              title={backTitle}
+              aria-label={t(($) => $.overlay.title)}
+            >
+              <Icon name="pvp" size={12} />
+            </WindowButton>
+          )}
         </span>
         {!locked && (
           <span className="flex shrink-0 border-l border-line-soft pl-0.5">
@@ -383,7 +425,11 @@ export function PvpOverlay({
           className="mx-1.5 mt-1.5 flex min-h-5.5 items-center gap-1.5 rounded-sm border border-line px-1.5 text-3xs"
           aria-label={t(($) => $.overlay.farming)}
         >
-          <span className={capsLabel}>{t(($) => $.figures.abyssPoints)}</span>
+          <AbyssPointsIcon
+            label={t(($) => $.figures.abyssPoints)}
+            size={16}
+            fallback={<span className={capsLabel}>{t(($) => $.figures.abyssPoints)}</span>}
+          />
           <b
             className={cn(figure, 'text-xs', ap === null ? 'text-ink-3' : 'text-ink')}
             title={figureTitle(
@@ -421,34 +467,43 @@ export function PvpOverlay({
         </div>
       )}
 
-      <div className="min-h-8 flex-1 overflow-y-auto" data-meter-viewport data-hit-clip>
-        <ol
-          className="m-0 flow-root list-none px-1.5 pt-1"
-          aria-label={t(($) => $.overlay.recent)}
-          data-meter-content
-        >
-          {recent.map((event) => (
-            <li key={event.id} className="mb-0.5 block" data-meter-row>
-              <PvpRow
-                event={event}
-                hideNames={meter.hideNames}
-                {...(onReplay ? { onReplay } : {})}
-              />
-            </li>
-          ))}
-          {recent.length === 0 && (
-            <li className="px-1.5 py-3 text-center text-ink-3">
-              {status === null ? t(($) => $.overlay.waiting) : t(($) => $.overlay.empty)}
-              <small className="mt-1 block text-3xs opacity-85">
-                {t(($) => $.overlay.emptyHint)}
-              </small>
-            </li>
-          )}
-        </ol>
-      </div>
+      {farmingOnly ? (
+        // An empty viewport the meter's fit measures as nothing: the window ends here, and
+        // any height it has before that fit stays blank.
+        <div className="flex-1" data-meter-viewport aria-hidden="true">
+          <div className="h-1.5" data-meter-content />
+        </div>
+      ) : (
+        <div className="min-h-8 flex-1 overflow-y-auto" data-meter-viewport data-hit-clip>
+          <ol
+            className="m-0 flow-root list-none px-1.5 pt-1"
+            aria-label={t(($) => $.overlay.recent)}
+            data-meter-content
+          >
+            {recent.map((event) => (
+              <li key={event.id} className="mb-0.5 block" data-meter-row>
+                <PvpRow
+                  event={event}
+                  hideNames={meter.hideNames}
+                  {...(onReplay ? { onReplay } : {})}
+                />
+              </li>
+            ))}
+            {recent.length === 0 && (
+              <li className="px-1.5 py-3 text-center text-ink-3">
+                {status === null ? t(($) => $.overlay.waiting) : t(($) => $.overlay.empty)}
+                <small className="mt-1 block text-3xs opacity-85">
+                  {t(($) => $.overlay.emptyHint)}
+                </small>
+              </li>
+            )}
+          </ol>
+        </div>
+      )}
 
       <footer className="flex min-h-5.5 flex-none items-center gap-2 border-t border-line-soft bg-sunken/40 py-px pr-1.5 pl-2 text-3xs">
-        {/* Empty, the status keeps its place for a problem but gives the hint its width. */}
+        {/* Empty, the status keeps its place for a problem but gives the hint its width; with
+        no hint, the lock keeps the right edge. */}
         <output
           className="min-w-0 flex-1 truncate text-left text-danger empty:-mr-2 empty:flex-none"
           aria-label={t(($) => $.overlay.status)}
@@ -456,13 +511,13 @@ export function PvpOverlay({
         >
           {problem}
         </output>
-        {!problem && (
+        {!problem && !farmingOnly && (
           <span className="min-w-0 flex-1 truncate text-ink-3" title={t(($) => $.overlay.footer)}>
             {t(($) => $.overlay.footer)}
           </span>
         )}
         <span
-          className={cn('inline-flex shrink-0', locked ? 'text-ink-3' : 'text-accent')}
+          className={cn('ml-auto inline-flex shrink-0', locked ? 'text-ink-3' : 'text-accent')}
           title={lockLabel}
         >
           <Icon name={locked ? 'lock' : 'unlock'} size={11} />

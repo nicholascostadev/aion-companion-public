@@ -1,4 +1,5 @@
 //! Durable local combat library and settings. No network client or external service.
+mod abyss;
 pub(crate) mod encounter_log;
 mod ludra;
 mod profiles;
@@ -35,6 +36,7 @@ pub(super) struct Offline {
     last_hit: u64,
     last_outgoing_damage: u64,
     zone: Option<u32>,
+    nearby_bosses: abyss::NearbyBosses,
     dungeon: Option<u32>,
     run: String,
     pub(crate) run_phase: run_phase::RunPhase,
@@ -101,6 +103,7 @@ pub(super) struct ReportKey {
     ended: Option<String>,
     party: bool,
     boss: bool,
+    abyss_boss: Option<u32>,
 }
 impl ReportKey {
     /// The version of the log a report with this key was rendered from.
@@ -155,6 +158,7 @@ impl Default for Offline {
             last_hit: 0,
             last_outgoing_damage: 0,
             zone: None,
+            nearby_bosses: abyss::NearbyBosses::default(),
             dungeon: None,
             run: String::new(),
             run_phase: run_phase::RunPhase::default(),
@@ -519,6 +523,20 @@ impl Offline {
             let event = events.next()?;
             // Before any fight bookkeeping can skip the event.
             self.deaths.observe(&event, entities, now, epoch);
+            if let Some(zone) = self.zone.filter(|&zone| abyss::is_zone(zone)) {
+                // Keep defeat-removal or late ticks on a dead boss from reviving its tab.
+                let hit_npc = if event.kind == "damage"
+                    && event.amount > 0
+                    && self.local == Some(event.source)
+                    && event.source != event.target
+                    && self.hp.get(&event.target) != Some(&0)
+                {
+                    self.target_npc(event.target)
+                } else {
+                    None
+                };
+                self.nearby_bosses.observe(&event, zone, hit_npc);
+            }
             Some((now, event))
         }) {
             if !self.scope_ludra_damage(&e, entities, now, &mut replay) {
@@ -586,6 +604,7 @@ impl Offline {
                     self.finish("zone_change", now);
                     self.ludra = ludra::SplitFight::default();
                     self.spawns.clear();
+                    self.nearby_bosses = abyss::NearbyBosses::default();
                     self.hp.clear();
                     self.vitals.clear();
                     self.warm.clear();
@@ -667,11 +686,10 @@ impl Offline {
                 && self.log.origin().is_some()
                 && self.log.end_reason.is_none()
                 && !self.log.targets.values().any(|target| target.boss)
-                && self
-                    .spawns
-                    .get(&e.target)
-                    .and_then(|id| self.catalogue.npcs.iter().find(|npc| npc.id == *id))
-                    .is_some_and(|npc| npc.boss)
+                && self.target_npc(e.target).is_some_and(|npc| {
+                    abyss::field_boss(self.zone, npc).is_some()
+                        || self.catalogue.npcs.iter().any(|n| n.id == npc && n.boss)
+                })
             {
                 self.finish("boss_pull", self.last_hit);
             }
@@ -810,7 +828,8 @@ impl Offline {
                 && (!self.log.actors.contains_key(&e.target) || party_damage)
             {
                 self.disengaged.remove(&e.target);
-                let npc = self.spawns.get(&e.target).copied();
+                let npc = self.target_npc(e.target);
+                let field_boss = npc.and_then(|id| abyss::field_boss(self.zone, id));
                 let metadata = npc.and_then(|id| self.catalogue.npcs.iter().find(|n| n.id == id));
                 let meta = self.log.meta();
                 let t = meta
@@ -819,15 +838,16 @@ impl Offline {
                     .or_insert_with(|| TargetInfo {
                         id: e.target,
                         npc_id: npc,
-                        name: metadata.map_or_else(
-                            || {
+                        name: metadata
+                            .map(|npc| &npc.name)
+                            .or_else(|| field_boss.map(|boss| &boss.name))
+                            .cloned()
+                            .unwrap_or_else(|| {
                                 entities
                                     .name(e.target)
                                     .map_or_else(|| format!("Target #{}", e.target), str::to_owned)
-                            },
-                            |m| m.name.clone(),
-                        ),
-                        boss: metadata.is_some_and(|m| m.boss),
+                            }),
+                        boss: field_boss.is_some() || metadata.is_some_and(|m| m.boss),
                         dummy: metadata.is_some_and(|m| m.dummy),
                         berserk_seconds: metadata.and_then(|m| m.berserk_seconds),
                         ..Default::default()
@@ -1161,6 +1181,7 @@ impl Offline {
         self.clear();
         self.warm.clear();
         self.spawns.clear();
+        self.nearby_bosses = abyss::NearbyBosses::default();
         self.hp.clear();
         self.vitals.clear();
         self.dungeon = None;
@@ -1182,7 +1203,23 @@ impl Offline {
             ended: self.report_end_reason(),
             party: self.settings["party_only"].as_bool().unwrap_or(false),
             boss: self.boss_only(),
+            abyss_boss: self.reported_abyss_boss(),
         }
+    }
+    pub(super) fn abyss_status(&self) -> Value {
+        self.zone
+            .filter(|&zone| abyss::is_zone(zone))
+            .map_or(Value::Null, |zone| {
+                json!({"zone_id": zone, "boss": self.nearby_bosses.selected(), "report": null})
+            })
+    }
+    fn target_npc(&self, id: u32) -> Option<u32> {
+        self.nearby_bosses.npc_id(id).or_else(|| self.spawns.get(&id).copied())
+    }
+    fn reported_abyss_boss(&self) -> Option<u32> {
+        let boss = self.nearby_bosses.selected()?;
+        let target = self.log.targets.get(&boss.id)?;
+        (target.npc_id == Some(boss.npc_id) && self.log.zone_id == self.zone).then_some(boss.id)
     }
     fn kill_pending(&self) -> bool {
         self.pending_end
@@ -1230,13 +1267,15 @@ impl Offline {
     /// What a reader holding `previous` needs for a current report: the key and,
     /// from the log, only the events appended since that report.
     pub fn poll_update(&self, now: u64, previous: Option<&CachedReport>) -> PollUpdate {
+        let key = self.report_key();
         PollUpdate {
             // The same presentation as `report_snapshot`.
             tail: self
                 .log
                 .tail(previous.map(|cached| cached.key.log()))
                 .shown_as(self.report_duration(), self.report_end_reason()),
-            key: self.report_key(),
+            abyss_boss: key.abyss_boss,
+            key,
             catalogue: self.catalogue.clone(),
             now_ms: self.log.elapsed(now),
             party_only: self.settings["party_only"].as_bool().unwrap_or(false),

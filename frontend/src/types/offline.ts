@@ -165,6 +165,27 @@ export interface OfflineStatusOf<Report> {
   last_death?: LastDeath | null;
   /** The session's player combat; null before native reports it, absent from older natives. */
   pvp?: PvpStatus | null;
+  /** The Abyss zone you are in; null outside one or when unknown, absent from older natives. */
+  abyss?: AbyssStatusOf<Report> | null;
+}
+
+/** A field boss native confirmed nearby or engaged in the Abyss. */
+export interface AbyssBoss {
+  /** Entity id of this spawn. */
+  id: number;
+  npc_id: number | null;
+  name: string | null;
+}
+
+/** `offline_status.abyss`: a known Abyss zone and the field boss it confirmed, if any. */
+export interface AbyssStatusOf<Report> {
+  zone_id: number;
+  boss: AbyssBoss | null;
+  /**
+   * The live fight against that boss alone: its only target, and only damage to and from
+   * it. Null while the boss is nearby but not engaged. It keeps the regular live log's id.
+   */
+  report: Report | null;
 }
 
 /**

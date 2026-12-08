@@ -24,6 +24,7 @@ pub(super) struct CachedReport {
     at: Instant,
     pub key: ReportKey,
     pub summary: Value,
+    pub abyss_summary: Option<Value>,
     value: Option<Value>,
     pub log: CombatLog,
 }
@@ -64,6 +65,7 @@ pub(super) struct PollUpdate {
     pub now_ms: u64,
     pub party_only: bool,
     pub boss_only: bool,
+    pub abyss_boss: Option<u32>,
 }
 
 impl PollUpdate {
@@ -75,10 +77,14 @@ impl PollUpdate {
             self.party_only,
             self.boss_only,
         );
+        let abyss_summary = self.abyss_boss.map(|id| {
+            log.target_summary(&self.catalogue, self.now_ms, self.party_only, id)
+        });
         CachedReport {
             at: Instant::now(),
             key: self.key,
             summary,
+            abyss_summary,
             value: None,
             log,
         }

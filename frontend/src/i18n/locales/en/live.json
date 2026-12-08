@@ -75,7 +75,9 @@
       "waiting": "Waiting for game…",
       "connecting": "Connecting…",
       "noDamage": "No damage dealt in this view",
-      "hitTarget": "Hit a target to see live damage."
+      "hitTarget": "Hit a target to see live damage.",
+      "abyssBoss": "No damage to {{name}} yet",
+      "abyssBossHint": "Only damage to this field boss counts here."
     },
     "projection": {
       "label": "Boss status",
@@ -135,6 +137,14 @@
       "groupTitle": "The party room: members, readiness and Combat Power",
       "dps": "DPS",
       "dpsTitle": "Your live damage while the group prepares"
+    },
+    "abyss": {
+      "label": "Abyss view",
+      "pvp": "PvP",
+      "pvpTitle": "Player combat in this Abyss zone",
+      "boss": "Boss",
+      "bossTitle": "{{name}}: damage to this field boss alone",
+      "unknownBoss": "Field boss"
     },
     "idle": {
       "label": "Your character",

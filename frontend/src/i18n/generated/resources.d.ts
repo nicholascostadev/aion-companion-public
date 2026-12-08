@@ -1428,6 +1428,14 @@ declare module 'i18next' {
           readonly youDetail: "you";
         };
         readonly overlay: {
+          readonly abyss: {
+            readonly boss: "Boss";
+            readonly bossTitle: "{{name}}: damage to this field boss alone";
+            readonly label: "Abyss view";
+            readonly pvp: "PvP";
+            readonly pvpTitle: "Player combat in this Abyss zone";
+            readonly unknownBoss: "Field boss";
+          };
           readonly activeDps: "Active DPS";
           readonly alert: {
             readonly fallback: "Alert";
@@ -1453,6 +1461,8 @@ declare module 'i18next' {
           readonly dead: "Dead";
           readonly deaths: "Deaths in this fight: {{value}}";
           readonly empty: {
+            readonly abyssBoss: "No damage to {{name}} yet";
+            readonly abyssBossHint: "Only damage to this field boss counts here.";
             readonly captureUnavailable: "Capture unavailable";
             readonly connecting: "Connecting…";
             readonly hitTarget: "Hit a target to see live damage.";
@@ -3990,8 +4000,8 @@ declare module 'i18next' {
           readonly enabled: "Track player combat";
           readonly enabledHint: "The meter switches to PvP while you fight players and returns to the DPS meter or party room after. Events are saved to PvP history on this PC.";
           readonly farming: "Show Abyss Points farming";
-          readonly farmingHint: "This session’s Abyss Points and points per hour on the meter. A reset shortcut can be set in Hotkeys.";
-          readonly farmingHintKey: "This session’s Abyss Points and points per hour on the meter. {{shortcut}} resets the counter in game.";
+          readonly farmingHint: "This session’s Abyss Points and points per hour on the meter, which always shows them in the Abyss. A reset shortcut can be set in Hotkeys.";
+          readonly farmingHintKey: "This session’s Abyss Points and points per hour on the meter, which always shows them in the Abyss. {{shortcut}} resets the counter in game.";
           readonly farmingReset: "Abyss Points counter";
           readonly farmingResetAction: "Reset Abyss Points";
           readonly farmingResetHint: "Starts the count and the hourly rate from zero now.";

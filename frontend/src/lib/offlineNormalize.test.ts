@@ -156,6 +156,32 @@ describe('offline payload normalization', () => {
     expect(normalizeLiveStatus({ last_death: { last_hit: {} } }).last_death).toBeNull();
   });
 
+  it('reads the Abyss zone, its field boss and that boss alone report', () => {
+    const boss = { id: 7001, npc_id: 2_400_100, name: 'Kerub Warden' };
+    const abyss = (value: unknown) => normalizeLiveStatus({ abyss: value }).abyss;
+    const live = abyss({ zone_id: 20, boss, report: nativeReport });
+    expect(live).toMatchObject({ zone_id: 20, boss });
+    expect(live?.report?.detail_level).toBe('summary');
+    expect(
+      normalizeStatus({ abyss: { zone_id: 20, boss, report: nativeReport } }).abyss?.report
+        ?.detail_level,
+    ).toBe('full');
+    // Nearby but not engaged: the boss without a report.
+    expect(abyss({ zone_id: 22, boss, report: null })).toEqual({ zone_id: 22, boss, report: null });
+    expect(abyss({ zone_id: 23, boss: null })).toEqual({ zone_id: 23, boss: null, report: null });
+    // A boss without an entity id is not confirmed; an unnamed one keeps its id.
+    expect(abyss({ zone_id: 20, boss: { id: 0 } })?.boss).toBeNull();
+    expect(abyss({ zone_id: 20, boss: { id: 9 } })?.boss).toEqual({
+      id: 9,
+      npc_id: null,
+      name: null,
+    });
+    // Outside, unknown, malformed or from an older native: not in the Abyss.
+    expect(abyss(null)).toBeNull();
+    expect(normalizeLiveStatus({}).abyss).toBeNull();
+    expect(abyss({ zone_id: 'x', boss })).toBeNull();
+  });
+
   it('keeps open buff trackers and estimate metadata, and drops malformed entries', () => {
     const status = normalizeStatus({
       trackers: [

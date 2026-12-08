@@ -1,4 +1,4 @@
-import { FRESH, IDLE, PVP } from './mockScenario';
+import { ABYSS, FRESH, IDLE, PVP } from './mockScenario';
 import { rng } from './mockCombat';
 
 /*
@@ -10,6 +10,7 @@ import { rng } from './mockCombat';
  *
  * - `?mock` has a quiet session: a tally and recent events, no player combat right now.
  * - `?mock=pvp` is the same session in player combat, so the meter opens on PvP.
+ * - `?mock=abyss-farming` has no player outcome this session, only Abyss Points gained.
  * - `?mock=fresh` has no PvP at all.
  */
 
@@ -469,7 +470,8 @@ const SESSION_AP = 2_610;
 /** `offline_status.pvp`: null on a first run, as an engine that has nothing yet. */
 export function pvpStatus() {
   if (FRESH) return null;
-  const session = cleared ? [] : history.filter((spec) => spec.agoMs < 120 * MINUTE);
+  const session =
+    cleared || ABYSS === 'farming' ? [] : history.filter((spec) => spec.agoMs < 120 * MINUTE);
   const recent = session.map((spec) => build(spec).summary);
   const count = (kind: Kind) => session.filter((spec) => spec.kind === kind).length;
   const sum = (pick: (s: Record<string, unknown>) => number) =>

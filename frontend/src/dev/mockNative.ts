@@ -23,7 +23,7 @@ import {
   type ActivityWindowKind,
   type ActivityWindowStatus,
 } from '../types/activityWindows';
-import { ACCESS, FAILING, FRESH, IDLE, LONG, NPCAP, PORTABLE, UPDATE } from './mockScenario';
+import { ABYSS, ACCESS, FAILING, FRESH, IDLE, LONG, NPCAP, PORTABLE, UPDATE } from './mockScenario';
 
 /*
  * DEV ONLY visual-testing harness. `main.tsx` installs it before React renders when the
@@ -43,8 +43,9 @@ type Handler = (args: Args) => unknown;
 
 let settings: OfflineSettings = {
   ...SETTINGS_FALLBACK,
-  // The Abyss Points counter shows on the meter, with a reset shortcut to preview.
-  pvp_show_farming: !FRESH,
+  // The Abyss Points counter shows on the meter, with a reset shortcut to preview. Abyss
+  // farming turns it off: the Abyss shows Abyss Points anyway.
+  pvp_show_farming: !FRESH && ABYSS !== 'farming',
   hotkeys: {
     ...SETTINGS_FALLBACK.hotkeys,
     reset_farming: FRESH ? '' : 'Ctrl+Shift+F3',
@@ -166,6 +167,19 @@ const offlineStatus = (summary = false) => ({
   },
   error: null,
   pvp: pvp.pvpStatus(),
+  // A known Abyss zone: the live fight is the field boss's, so it stands in for the boss's own
+  // report (its only target, keeping the live log's id).
+  abyss: ABYSS
+    ? {
+        zone_id: 20,
+        boss:
+          ABYSS === 'idle'
+            ? null
+            : { id: combat.TARGET_ENTITY, npc_id: 2600093, name: 'Guardian Lord Nahma' },
+        report:
+          ABYSS === 'idle' ? null : summary ? combat.liveReportSummary() : combat.liveReport(),
+      }
+    : null,
   last_death:
     FRESH || IDLE
       ? null

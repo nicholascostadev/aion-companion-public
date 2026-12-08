@@ -1528,6 +1528,95 @@ mod tests {
     }
 
     #[test]
+    fn abyss_status_uses_local_boss_sightings_and_scopes_the_live_meter() {
+        use companion_core::combat::CombatEvent;
+
+        let capture = LiveCapture::default();
+        assert!(capture.offline_live_status().unwrap()["abyss"].is_null());
+        {
+            let mut state = capture.shared.lock().unwrap();
+            state.running = true;
+            state.entities.local = Some(1);
+            state.offline.settings["auto_save"] = false.into();
+            let mut frame = vec![0x04, 0x8d, 0, 0, 0, 0, 0, 7];
+            frame.extend_from_slice(&2304u16.to_le_bytes());
+            frame.extend_from_slice(b"\x05Rival");
+            state.entities.observe(&frame).unwrap();
+        }
+        let receive = |events: Vec<CombatEvent>, now| {
+            let mut state = capture.shared.lock().unwrap();
+            state.started = Instant::now() - std::time::Duration::from_millis(now);
+            let Shared { offline, entities, .. } = &mut *state;
+            offline.receive(events, entities, now, 100_000);
+        };
+        let zone = |id| CombatEvent {
+            zone_id: Some(id),
+            ..CombatEvent::new("zone")
+        };
+        let spawn = |id, npc| CombatEvent {
+            target: id,
+            skill: npc,
+            ..CombatEvent::new("spawn")
+        };
+        let damage = |target, amount| CombatEvent {
+            source: 1,
+            target,
+            skill: 11_010_000,
+            amount,
+            ..CombatEvent::new("damage")
+        };
+        let despawn = |id| CombatEvent {
+            source: 1,
+            target: id,
+            ..CombatEvent::new("despawn")
+        };
+        let status = || capture.offline_live_status().unwrap();
+        let kaira = 41;
+        let nahma = 42;
+        let mob = 43;
+
+        receive(vec![zone(1110), spawn(kaira, 2_600_089)], 1_000);
+        assert!(status()["abyss"].is_null());
+        receive(vec![zone(20), spawn(mob, 2_600_001)], 2_000);
+        assert_eq!(status()["abyss"], json!({"zone_id":20,"boss":null,"report":null}));
+        receive(vec![spawn(kaira, 2_600_089), spawn(nahma, 2_600_093)], 3_000);
+        assert_eq!(
+            status()["abyss"],
+            json!({"zone_id":20,"boss":{"id":kaira,"npc_id":2600089,"name":"Watcher Kaira"},"report":null})
+        );
+
+        receive(vec![damage(nahma, 700), damage(mob, 900), damage(7, 500)], 4_000);
+        receive(vec![damage(nahma, 800)], 6_000);
+        let live = status();
+        let abyss = &live["abyss"];
+        assert_eq!(abyss["boss"]["id"], nahma);
+        assert_eq!(abyss["report"]["label"], "Guardian Lord Nahma");
+        assert_eq!(abyss["report"]["players"][0]["damage"], 1_500);
+        let duration = abyss["report"]["duration_ms"].as_u64().unwrap();
+        assert!(duration >= 2_000);
+        assert_eq!(
+            abyss["report"]["players"][0]["edps"].as_f64().unwrap(),
+            1_500_000.0 / duration as f64
+        );
+        assert_eq!(abyss["report"]["targets"].as_array().unwrap().len(), 1);
+        assert_eq!(abyss["report"]["targets"][0]["id"], nahma);
+        assert_eq!(live["report"]["players"][0]["damage"], 2_900);
+        assert_eq!(capture.offline_status().unwrap()["abyss"]["boss"], abyss["boss"]);
+
+        receive(vec![despawn(nahma), despawn(kaira)], 7_000);
+        assert!(status()["abyss"]["boss"].is_null());
+        receive(vec![damage(nahma, 100)], 8_000);
+        assert_eq!(status()["abyss"]["boss"]["id"], nahma);
+
+        receive(vec![zone(23), spawn(kaira, 2_600_089)], 9_000);
+        assert_eq!(status()["abyss"], json!({"zone_id":23,"boss":null,"report":null}));
+        receive(vec![zone(22), spawn(nahma, 2_600_479)], 10_000);
+        assert_eq!(status()["abyss"]["boss"]["name"], "Enraged Guardian Lord Nahma");
+        receive(vec![zone(1110)], 11_000);
+        assert!(status()["abyss"].is_null());
+    }
+
+    #[test]
     fn the_party_room_shows_until_an_observed_dungeon_run_and_returns_after_leaving() {
         use companion_core::combat::CombatEvent;
         let capture = LiveCapture::default();

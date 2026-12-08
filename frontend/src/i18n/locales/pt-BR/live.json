@@ -75,7 +75,9 @@
       "waiting": "Aguardando o jogo…",
       "connecting": "Conectando…",
       "noDamage": "Nenhum dano causado nesta visão",
-      "hitTarget": "Acerte um alvo para ver o dano ao vivo."
+      "hitTarget": "Acerte um alvo para ver o dano ao vivo.",
+      "abyssBoss": "Nenhum dano a {{name}} ainda",
+      "abyssBossHint": "Aqui conta apenas o dano a este chefe de campo."
     },
     "projection": {
       "label": "Status do chefe",
@@ -135,6 +137,14 @@
       "groupTitle": "A sala do grupo: membros, prontidão e Poder de Combate",
       "dps": "DPS",
       "dpsTitle": "Seu dano ao vivo enquanto o grupo se prepara"
+    },
+    "abyss": {
+      "label": "Visão do Abismo",
+      "pvp": "PvP",
+      "pvpTitle": "Combate entre jogadores nesta zona do Abismo",
+      "boss": "Chefe",
+      "bossTitle": "{{name}}: dano apenas a este chefe de campo",
+      "unknownBoss": "Chefe de campo"
     },
     "idle": {
       "label": "Seu personagem",

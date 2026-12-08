@@ -150,6 +150,7 @@ impl Offline {
             last_hit: _,
             last_outgoing_damage: _,
             zone: _,
+            nearby_bosses: _,
             dungeon: _,
             run: _,
             run_phase: _,

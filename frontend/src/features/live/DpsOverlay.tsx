@@ -22,7 +22,7 @@ import { HistoryMenu } from './MeterHistory';
 import { dpsFigure } from './meterModel';
 import { RANKING_ROWS, useMeterFit } from './meterFit';
 import type { IdleCharacter, Meter } from './meterState';
-import { MeterViewSwitch } from './MeterViewSwitch';
+import { AbyssViewSwitch, MeterViewSwitch } from './MeterViewSwitch';
 import { PreparationView } from './PreparationView';
 import { ProfileLink, type OpenProfile } from './ProfileLink';
 import { useWindowDrag } from './windowDrag';
@@ -288,6 +288,14 @@ export function DpsOverlay({
   // Unlocked, the whole meter moves the window; locked, it stays where it is.
   const drag = useWindowDrag(locked ? undefined : onDrag);
   const rage = boss ? rageLabel(boss, t, fmt) : null;
+  // On a field boss's meter in the Abyss the switch back to PvP leads the caption or strip.
+  const abyssSwitch = meter.abyss?.boss ? (
+    <AbyssViewSwitch
+      view={meter.abyss.view}
+      bossName={meter.abyss.bossName}
+      onChange={meter.chooseAbyss}
+    />
+  ) : null;
   const style = {
     '--base-opacity': meter.baseOpacity,
     opacity: meter.opacity,
@@ -338,6 +346,7 @@ export function DpsOverlay({
           <StatusDot live={live} className="size-1.5 text-current" />
           <span className="sr-only">{meter.stateLabel}</span>
         </span>
+        {abyssSwitch}
         <span className="font-semibold whitespace-nowrap figures">
           {clock(model?.durationMs ?? 0)}
         </span>
@@ -532,6 +541,7 @@ export function DpsOverlay({
           <StatusDot live={live} className="size-1.5 text-current" />
         </span>
         {meter.preparing && <MeterViewSwitch view="dps" onChange={meter.chooseView} />}
+        {abyssSwitch}
         {idle ? (
           // Between fights there is no target or time to name: the caption says what the
           // meter waits for (or capture's state), which the footer then leaves out.
@@ -590,7 +600,7 @@ export function DpsOverlay({
           </Chip>
         )}
         <span className="ml-auto flex shrink-0">
-          {meter.pvp && (
+          {meter.pvp && !meter.abyss && (
             // Player combat opens by itself; between fights the reader opens it here.
             <WindowButton
               size="2xs"
@@ -620,7 +630,7 @@ export function DpsOverlay({
               <Icon name="activity" size={12} />
             </WindowButton>
           )}
-          {meter.library && (
+          {meter.library && meter.history && (
             <Menu open={meter.historyOpen} onOpenChange={meter.setHistoryOpen} modal={false}>
               <MenuTrigger
                 render={
