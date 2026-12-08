@@ -260,7 +260,7 @@ export interface GroupMember {
   character_id: string | null;
   /** 1-based party slot. */
   slot: number | null;
-  /** Never observed today; always null. */
+  /** Zero-based party index for an observed Ludra roster seat, otherwise null. */
   group_index: number | null;
   /** When `ready` was last observed (epoch milliseconds). */
   ready_observed_ms: number | null;

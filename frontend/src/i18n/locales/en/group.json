@@ -92,6 +92,13 @@
     "emptyRunning": "Form or join a group in game; members appear here.",
     "emptyWaiting": "Members appear once the game connects; form or join a group in game."
   },
+  "party": {
+    "label": "Party {{number}}",
+    "unknown": "Party unknown",
+    "unknownTitle": "The game has not reported which party these members are in",
+    "membersOf_one": "{{members}} of {{count}} member",
+    "membersOf_other": "{{members}} of {{count}} members"
+  },
   "compare": {
     "members": "Member comparison",
     "selectMember": "Select one more member to compare.",

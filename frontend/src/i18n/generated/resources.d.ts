@@ -1171,6 +1171,13 @@ declare module 'i18next' {
           readonly serverSlot: "{{server}} · slot {{slot}}";
           readonly serverUnknown: "Server unknown";
         };
+        readonly party: {
+          readonly label: "Party {{number}}";
+          readonly membersOf_one: "{{members}} of {{count}} member";
+          readonly membersOf_other: "{{members}} of {{count}} members";
+          readonly unknown: "Party unknown";
+          readonly unknownTitle: "The game has not reported which party these members are in";
+        };
         readonly readyCheck: {
           readonly left: "{{seconds}}s left";
           readonly observed: "Readiness observed {{ago}}";

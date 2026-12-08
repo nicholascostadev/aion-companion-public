@@ -409,6 +409,11 @@ impl Entities {
                 self.group_diagnostic.ready(frame, matched, observed);
             }
             0x0b97=>{if let Some(mut member)=roster::added(frame){
+                if let (Some(dungeon), Some(capacity), Some(slot)) =
+                    (self.roster_dungeon, self.capacity, member.slot)
+                {
+                    member.group_index = roster::party_index(dungeon, capacity, slot);
+                }
                 if member.ready.is_some(){member.ready_observed_ms=Some(observed_ms());}
                 if let Some(index)=self.group.iter().position(|m|m.character_id==member.character_id){member.leader=self.group[index].leader;if member.ready.is_none(){member.ready=self.group[index].ready;member.ready_observed_ms=self.group[index].ready_observed_ms;}self.group[index]=member;}else if self.group.len()<12{self.group.push(member);}
                 self.ready_observed_ms=self.group.iter().filter_map(|m|m.ready_observed_ms).max();

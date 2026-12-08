@@ -3,7 +3,7 @@ import liveContract from '../../../fixtures/contracts/live_status.json';
 import { logOutcome } from '../features/offline/libraryModel';
 import { normalizeGroupStatus } from '../lib/groupStatusNormalize';
 import { normalizeLiveStatus } from '../lib/liveStatusNormalize';
-import { FRESH, IDLE, LONG, LUDRA, PREP, RAID } from './mockScenario';
+import { FRESH, IDLE, LONG, LUDRA, LUDRA_PREP, PREP, RAID } from './mockScenario';
 import type {
   CaptureCounters,
   CaptureStats,
@@ -1326,6 +1326,25 @@ const RAID_MEMBERS = [
   },
 ];
 
+/**
+ * `?mock=ludra-prep`: Ludra's ten as native would list them, out of slot order, each with the
+ * party it reported (0-based) and readiness (null: never seen). The parties cross slots: slot 2
+ * is in the second party and slot 7 in the first, and the leader stands in the second.
+ */
+const LUDRA_SEATS: { name: string; slot: number; party: number; ready: boolean | null }[] = [
+  { name: 'Mirelle', slot: 8, party: 1, ready: true },
+  { name: 'Lyrienne', slot: 1, party: 0, ready: true },
+  { name: 'Aurelwyn', slot: 10, party: 1, ready: true },
+  { name: 'Seraphine', slot: 4, party: 0, ready: true },
+  { name: 'Nyxalis', slot: 6, party: 1, ready: true },
+  { name: 'Brannoc', slot: 7, party: 0, ready: null },
+  { name: 'Dorrin', slot: 2, party: 1, ready: true },
+  { name: 'Vexmora', slot: 5, party: 0, ready: true },
+  { name: 'Tovrak', slot: 9, party: 1, ready: false },
+  { name: 'Kaelthos', slot: 3, party: 0, ready: true },
+];
+const LUDRA_LEADER = 'Nyxalis';
+
 /** When this preview's capture began: native's `capture_id`. */
 const CAPTURE_STARTED = BOOT - 3 * HOUR;
 
@@ -1353,7 +1372,26 @@ export function groupStatus(): GroupStatus {
     leader: i === 0,
     ready: RAID && i === 10 ? null : i !== 3,
   }));
-  const times = members.flatMap((m) => (m.ready_observed_ms === null ? [] : [m.ready_observed_ms]));
+  const ludra = LUDRA_SEATS.map((seat, i) => {
+    const h = LUDRA_PARTY.find((x) => x.name === seat.name)!;
+    return {
+      ...GROUP_MEMBER,
+      character_id: characterId(h.server_id, seat.slot),
+      slot: seat.slot,
+      group_index: seat.party,
+      ready_observed_ms: seat.ready === null ? null : now - 3_000 - i * 1_200,
+      name: h.name,
+      server_id: h.server_id,
+      class: h.class,
+      level: h.level,
+      gear_score: h.gear_score,
+      combat_power: h.combat_power,
+      leader: h.name === LUDRA_LEADER,
+      ready: seat.ready,
+    };
+  });
+  const roster = LUDRA_PREP ? ludra : members;
+  const times = roster.flatMap((m) => (m.ready_observed_ms === null ? [] : [m.ready_observed_ms]));
   return {
     ...GROUP_CONTRACT,
     capture_id: CAPTURE_STARTED,
@@ -1362,10 +1400,14 @@ export function groupStatus(): GroupStatus {
     message: '',
     roster_seen: true,
     roster_age_ms: 2_000,
-    lobby_name: RAID ? 'Dramata Nest (Raid)' : 'Deus Research Base (Transcendence)',
-    capacity: RAID ? 12 : 6,
+    lobby_name: LUDRA_PREP
+      ? 'Ludra farm, know the mechanics'
+      : RAID
+        ? 'Dramata Nest (Raid)'
+        : 'Deus Research Base (Transcendence)',
+    capacity: LUDRA_PREP ? 10 : RAID ? 12 : 6,
     party_id: 41,
-    members,
+    members: roster,
     inspections: [hero('Mirelle'), hero('Brannoc')].map((h, i) => ({
       ...GROUP_INSPECTION,
       id: h.id,

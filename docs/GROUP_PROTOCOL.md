@@ -70,6 +70,18 @@ member without the optional long trailer. The anonymized vector
 their exact CP values must parse. The decoder accepts the four observed markers
 without assigning meaning to the marker itself.
 
+## Ludra party assignments
+
+A captured Ludra lobby (`600082`) reported ten seats in slot order. The separate in-instance
+party roster contained lobby seats 6–9, and the same party received the member in seat 10.
+For a ten-seat Ludra room, Companion uses seats 1–5 for Party 1 and 6–10 for Party 2.
+The decoder derives the party from the current server seat on a roster refresh or a member
+add, so the result follows seat changes. Other rooms report no party index.
+
+The anonymized `group-roster-ludra.hex` fixture replays the full ten-seat lobby. The regression
+also exercises a seat change through the member-add path and the unassigned fallback for
+another dungeon. The in-game party headings and live leader rearrangement remain unverified.
+
 ## Run state for the meter
 
 The DPS meter opens on the party room, with a Group and DPS switch to its live damage, while
@@ -115,19 +127,19 @@ session can confirm these transitions.
 
 Historical baseline: `bfae74a`, before the DPS layout and group integration.
 
-| Behaviour                                                    | Before                                                                                                 | Now                                                                   |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| Where the roster shows                                       | Own `group-overlay` window (`overlay.rs`, `GroupApp`)                                                  | The DPS meter window (`PreparationView`)                              |
-| When it shows                                                | Toolbar, Home or tray toggle enabled and a room observed (`group_auto.rs`)                             | Dungeon group with no run observed (native `preparing`), chosen first |
-| Run started, during the run                                  | No change                                                                                              | The fight, through pulls, resets, wipes, idle gaps and the clear      |
-| Party left, capture stopped or reconnecting                  | Window hidden, toggle kept                                                                             | The fight                                                             |
-| Manual control                                               | Toggle, close button, collapse                                                                         | Group and DPS switch in the caption until the run starts (see below)  |
-| Roster content                                               | Title, size, leader, class, GS, CP, readiness, notes, find and compare, inspected profiles, average CP | Same                                                                  |
-| Size                                                         | Window fitted to the roster (`group_fit`), a raid in two columns                                       | Fits five lines (`overlay_fit`), then scrolls; two columns at 34rem   |
-| Lock, hit regions, drag, focus gate, saved position          | The Group window's own                                                                                 | The meter's                                                           |
-| Compact strip                                                | Not applicable                                                                                         | Room and DPS show in full; the strip returns with the fight           |
-| Saved fight opened from History                              | Not applicable                                                                                         | Closed on any group or run change; the run starts on the live meter   |
-| `--group`, tray Group row, `group_show`/`hide`/`ready`/`fit` | Present                                                                                                | Removed; an older native opening `?view=group` draws nothing          |
+| Behaviour                                                    | Before                                                                                                 | Now                                                                                                                                                               |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Where the roster shows                                       | Own `group-overlay` window (`overlay.rs`, `GroupApp`)                                                  | The DPS meter window (`PreparationView`)                                                                                                                          |
+| When it shows                                                | Toolbar, Home or tray toggle enabled and a room observed (`group_auto.rs`)                             | Dungeon group with no run observed (native `preparing`), chosen first                                                                                             |
+| Run started, during the run                                  | No change                                                                                              | The fight, through pulls, resets, wipes, idle gaps and the clear                                                                                                  |
+| Party left, capture stopped or reconnecting                  | Window hidden, toggle kept                                                                             | The fight                                                                                                                                                         |
+| Manual control                                               | Toggle, close button, collapse                                                                         | Group and DPS switch in the caption until the run starts (see below)                                                                                              |
+| Roster content                                               | Title, size, leader, class, GS, CP, readiness, notes, find and compare, inspected profiles, average CP | Same                                                                                                                                                              |
+| Size                                                         | Window fitted to the roster (`group_fit`), a raid in two columns                                       | Fits five lines, ten in a group of ten (`overlay_fit`), then scrolls; two columns at 34rem; a group of ten in two party sections only on a reported `group_index` |
+| Lock, hit regions, drag, focus gate, saved position          | The Group window's own                                                                                 | The meter's                                                                                                                                                       |
+| Compact strip                                                | Not applicable                                                                                         | Room and DPS show in full; the strip returns with the fight                                                                                                       |
+| Saved fight opened from History                              | Not applicable                                                                                         | Closed on any group or run change; the run starts on the live meter                                                                                               |
+| `--group`, tray Group row, `group_show`/`hide`/`ready`/`fit` | Present                                                                                                | Removed; an older native opening `?view=group` draws nothing                                                                                                      |
 
 Acceptance examples, covered by `DpsOverlay.room.test.tsx`, `OverlayApp.room.test.tsx`
 (native `group_status` JSON through the Tauri bridge to the rendered meter), the roster

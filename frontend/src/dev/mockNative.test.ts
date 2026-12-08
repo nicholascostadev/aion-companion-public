@@ -306,6 +306,7 @@ describe('mock live and group status follow the native contract', () => {
       FRESH: false,
       IDLE: false,
       LUDRA: false,
+      LUDRA_PREP: false,
       PVP: false,
       LONG: false,
       STILL: false,
@@ -355,6 +356,7 @@ describe('mock live and group status follow the native contract', () => {
     ['a party room preparing its run', { PREP: true }],
     ['a full raid room', { RAID: true, PREP: true }],
     ['Ludra’s ten-player final boss', { LUDRA: true }],
+    ['Ludra’s group of ten in two parties', { LUDRA_PREP: true, PREP: true }],
     ['the longest strings', { LONG: true }],
     ['a missing capture driver', { NPCAP: 'missing' }],
   ])('%s', async (_, scenario) => {

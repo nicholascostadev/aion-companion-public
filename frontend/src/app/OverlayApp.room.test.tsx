@@ -275,3 +275,77 @@ describe('DPS meter window in a dungeon group', () => {
     expect(regionReports()).toBe(0);
   });
 });
+
+describe('DPS meter window in a group of ten', () => {
+  /** Ten members as native lists them: out of slot order, parties crossing slots. */
+  const seats: [name: string, slot: number, party: number][] = [
+    ['Hana', 8, 1],
+    ['Aria', 1, 0],
+    ['Jace', 10, 1],
+    ['Dara', 4, 0],
+    ['Fenn', 6, 1],
+    ['Gale', 7, 0],
+    ['Bryn', 2, 1],
+    ['Eda', 5, 0],
+    ['Ivo', 9, 1],
+    ['Cato', 3, 0],
+  ];
+  const [template] = roster.members;
+  const ten = (party: (name: string, reported: number) => number | null) => ({
+    ...joined,
+    capacity: 10,
+    members: seats.map(([name, slot, reported]) => ({
+      ...template,
+      character_id: `${9000 + slot}`,
+      slot,
+      group_index: party(name, reported),
+      name,
+      leader: name === 'Fenn',
+    })),
+  });
+  const party = (number: 1 | 2) =>
+    within(screen.getByRole('list', { name: 'Group members' })).getByRole('list', {
+      name: new RegExp(`^Party ${number}`),
+    });
+  /** Each member's name in display order, from the row's "Name · Class" title. */
+  const names = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.title.split(' · ')[0]);
+
+  it('shows the two parties native reported, follows a move and falls back without them', async () => {
+    group = ten((_, reported) => reported);
+    render(<OverlayApp />);
+    await tick();
+    expect(roomShown()).toBeTruthy();
+    expect(screen.getByLabelText('10 of 10 members')).toBeTruthy();
+    // Each party leads with its leader, then slot order; never the roster's own order.
+    expect(names(party(1))).toEqual(['Aria', 'Cato', 'Dara', 'Eda', 'Gale']);
+    expect(names(party(2))).toEqual(['Fenn', 'Bryn', 'Hana', 'Ivo', 'Jace']);
+    expect(within(party(2)).getByText('Party leader')).toBeTruthy();
+    expect(screen.getAllByLabelText('5 of 5 members')).toHaveLength(2);
+
+    // Native moves Gale and Bryn across: each follows the party it reports next.
+    group = ten((name, reported) => (name === 'Gale' ? 1 : name === 'Bryn' ? 0 : reported));
+    await tick(1000);
+    expect(names(party(1))).toEqual(['Aria', 'Bryn', 'Cato', 'Dara', 'Eda']);
+    expect(names(party(2))).toEqual(['Fenn', 'Gale', 'Hana', 'Ivo', 'Jace']);
+
+    // One member's party goes unreported: they stay in sight under their own heading.
+    group = ten((name, reported) => (name === 'Ivo' ? null : reported));
+    await tick(1000);
+    const unknown = within(screen.getByRole('list', { name: 'Group members' })).getByRole('list', {
+      name: /^Party unknown/,
+    });
+    expect(names(unknown)).toEqual(['Ivo']);
+    expect(names(party(2))).toEqual(['Fenn', 'Bryn', 'Hana', 'Jace']);
+
+    // No party reported at all: one list in slot order, without party headings.
+    group = ten(() => null);
+    await tick(1000);
+    const members = screen.getByRole('list', { name: 'Group members' });
+    expect(within(members).queryByRole('list')).toBeNull();
+    expect(screen.queryByText('Party 1')).toBeNull();
+    expect(names(members)).toEqual(seats.map(([name]) => name).sort());
+  });
+});

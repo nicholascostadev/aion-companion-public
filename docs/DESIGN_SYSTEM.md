@@ -782,12 +782,17 @@ glance from a distance over decoration.
   (`3/5`), a quiet caps `Preparing`,
   then readiness (or roster freshness); then the room title, notes, the roster in its own
   scroll viewport (`data-hit-clip`), the meter growing to five lines of members and open
-  places before it scrolls, and a thin footer with the average Combat Power. Members are
+  places before it scrolls (all ten lines in a group of ten, whatever the window's width), and a thin footer with the average Combat Power. Members are
   drawn like meter rows with a full bar and no edge: `rounded-sm`, filled with their class
   colour (`bg-mark-fade-25` over `bg-row-hover`), the solid 22 px class emblem, the name with the leader crown over class, GS and level, Combat Power
   where the DPS sits, then the ready mark. Meter rows and room members draw `rowChrome` from
   `lib/playerRow`; change their height or padding there. Open slots are dashed outlines of the same height. A
-  raid takes two columns of six once the meter is 34rem wide and scrolls otherwise. The room
+  raid takes two columns of six once the meter is 34rem wide and scrolls otherwise. A group of
+  ten splits into two party sections of five (a quiet caps `Party 1` over a hairline with its
+  `4/5`, the leader first, then slot order) only when native reports a member's party
+  (`group_index` 0 or 1); members without one stay visible under `Party unknown` with the open
+  places, and with none reported the ten stay one list. The sections sit side by side at 34rem
+  and stack otherwise. The room
   and the DPS view show in full even when the compact strip is chosen (its button waits for
   the run), and the idle fade holds while the room shows. When the run starts the switch
   goes and the fight keeps the sheet; its caption has no group button.

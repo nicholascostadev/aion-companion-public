@@ -97,6 +97,14 @@
     "emptyRunning": "Forme ou entre em um grupo no jogo; os membros aparecem aqui.",
     "emptyWaiting": "Os membros aparecem quando o jogo se conectar; forme ou entre em um grupo no jogo."
   },
+  "party": {
+    "label": "Grupo {{number}}",
+    "unknown": "Grupo desconhecido",
+    "unknownTitle": "O jogo não informou em qual grupo estes membros estão",
+    "membersOf_one": "{{members}} de {{count}} membro",
+    "membersOf_many": "{{members}} de {{count}} membros",
+    "membersOf_other": "{{members}} de {{count}} membros"
+  },
   "compare": {
     "members": "Comparação de membros",
     "selectMember": "Selecione mais um membro para comparar.",

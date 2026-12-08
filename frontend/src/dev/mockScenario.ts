@@ -18,6 +18,10 @@
  * - `?mock=ludra` is the busy evening at Ludra's final boss: ten fictional players, two
  *   parties of five joined again, all dealing damage to Eternal Ludra, so the live meter's
  *   ranking at a ten-player boss can be checked and captured.
+ * - `?mock=ludra-prep` is the same ten in Ludra's group of ten before the run, with each
+ *   member's party reported (`group_index` 0 or 1). The roster arrives out of slot order and
+ *   parties cross slots (slot 2 in the second party, slot 7 in the first, the leader in the
+ *   second), so the room's two party sections can be checked against array and slot order.
  * - `?mock=pvp` is the busy evening in player combat: the meter opens on its PvP view (see
  *   `mockPvp.ts`). Plain `?mock` has the same PvP session between fights.
  * - `?mock=failing` is the busy evening with a failing bug-report export, so the error and
@@ -61,8 +65,10 @@ export const IDLE = scenario === 'idle';
 export const RAID = scenario === 'raid';
 /** Ludra's final boss: ten players in the live fight's ranking. */
 export const LUDRA = scenario === 'ludra';
+/** Ludra's group of ten preparing, every member's party reported: the room in two parties. */
+export const LUDRA_PREP = scenario === 'ludra-prep';
 /** In a party room whose run has not started: the meter shows the room. */
-export const PREP = scenario === 'prep' || RAID;
+export const PREP = scenario === 'prep' || RAID || LUDRA_PREP;
 export const FAILING = scenario === 'failing';
 /** In player combat: the meter shows its PvP view. */
 export const PVP = scenario === 'pvp';

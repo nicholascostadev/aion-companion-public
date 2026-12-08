@@ -22,6 +22,17 @@ pub(super) struct Header<'a> {
     start: usize,
 }
 
+const LUDRA_DUNGEON: u32 = 600082;
+const LUDRA_PARTY_SIZE: u8 = 5;
+
+/// The Ludra lobby numbers the two parties' seats consecutively in one roster.
+pub(super) fn party_index(dungeon: u32, capacity: u8, slot: u8) -> Option<u8> {
+    (dungeon == LUDRA_DUNGEON
+        && capacity == 2 * LUDRA_PARTY_SIZE
+        && (1..=capacity).contains(&slot))
+    .then(|| (slot - 1) / LUDRA_PARTY_SIZE)
+}
+
 fn wide(frame: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(frame.get(at..at + 8)?.try_into().ok()?))
 }
@@ -170,7 +181,9 @@ pub(super) fn parse(frame: &[u8]) -> Option<Roster> {
             }) {
                 return None;
             }
-            members.push(member.clone());
+            let mut member = member.clone();
+            member.group_index = party_index(meta.dungeon, meta.capacity, slot);
+            members.push(member);
         }
     }
     Some(Roster {
@@ -198,6 +211,42 @@ mod tests {
     const LOBBY: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/group-roster-lobby.hex"));
     const LIVE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/group-roster-live-variants.hex"));
     const LIVE_TWO: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/group-roster-live-marker-two.hex"));
+
+    #[test]
+    fn ludra_lobby_reports_both_parties_from_their_seats() {
+        let frame = recorded(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/group-roster-ludra.hex")));
+        let mut entities = super::super::Entities::default();
+        entities.observe(&frame).unwrap();
+        assert_eq!(entities.capacity, Some(10));
+        assert_eq!(entities.roster_dungeon, Some(600082));
+        let members = entities.group_members();
+        assert_eq!(members.len(), 10);
+        assert!(members[..5].iter().all(|member| member.group_index == Some(0)));
+        assert!(members[5..].iter().all(|member| member.group_index == Some(1)));
+
+        let leaving = members[4].character_id.as_ref().unwrap().parse::<u64>().unwrap();
+        let moving = members[9].character_id.clone().unwrap();
+        let moving_id = moving.parse::<u64>().unwrap().to_le_bytes();
+        let last_entry = frame.windows(8).rposition(|bytes| bytes == moving_id).unwrap() - 2;
+        let mut leave = vec![0x1e, 0x97];
+        leave.extend_from_slice(&leaving.to_le_bytes());
+        entities.observe(&leave).unwrap();
+        let mut add = vec![0x0b, 0x97];
+        add.extend_from_slice(&frame[last_entry..]);
+        add[3] = 5;
+        entities.observe(&add).unwrap();
+        let moved = &entities.group_members()[4];
+        assert_eq!(moved.character_id.as_deref(), Some(moving.as_str()));
+        assert_eq!((moved.slot, moved.group_index), (Some(5), Some(0)));
+        assert_eq!(entities.group_members().len(), 9);
+
+        let mut other_room = frame;
+        let dungeon = 8 + usize::from(other_room[6]);
+        other_room[dungeon..dungeon + 4].copy_from_slice(&600092u32.to_le_bytes());
+        entities.observe(&other_room).unwrap();
+        assert_eq!(entities.group_members().len(), 10);
+        assert!(entities.group_members().iter().all(|member| member.group_index.is_none()));
+    }
 
     #[test]
     fn cross_server_anchor_keeps_all_four_members_and_their_home_servers() {
