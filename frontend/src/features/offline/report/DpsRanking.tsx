@@ -21,6 +21,21 @@ import { key, playerDps, rate, reportPlayerRows, sameId } from '../analysis';
 import { dpsUptime } from '../breakdown';
 import { useReport } from './context';
 
+/**
+ * The rows share one grid, each row a subgrid of it: name, DPS uptime and the DPS over the
+ * share are three columns sized by the widest row's figures, so uptime and the DPS line up
+ * down the ranking whatever each row's figures read. The row's own gap (`gap-1.5`) is the
+ * grid's, so a subgrid adds no spacing of its own.
+ */
+const rankingGrid = 'grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-1.5';
+const rankingRow = 'col-span-full grid grid-cols-subgrid';
+
+/**
+ * The widest a copied ranking is, in image pixels: wide enough for a name, uptime and DPS to
+ * read at full size, narrow enough to share. A wider panel's rows lay out again at this width.
+ */
+const SHOT_WIDTH = 720;
+
 /** The chosen row lights like a selectable row: a selected wash and an accent stem. */
 const chosenRow = cn(
   'bg-row-selected',
@@ -32,10 +47,11 @@ const chosenRow = cn(
  * class emblem and name with its tags over combat power, a bar in the class colour scaled to
  * damage against the leader's, and the DPS large at the right over the share of the party's
  * damage. A row also says how much of the fight the player spent dealing damage (DPS
- * uptime). One press chooses whose breakdown shows below. Names, emblems, colours, combat
- * power and profile links follow the report's privacy choice, as everywhere in the report.
+ * uptime), in a column every row shares. One press chooses whose breakdown shows below.
+ * Names, emblems, colours, combat power and profile links follow the report's privacy
+ * choice, as everywhere in the report.
  * **Copy screenshot** puts an image of the rows as they show (privacy and fold included) on
- * the clipboard; the buttons under them stay out of it.
+ * the clipboard, at most `SHOT_WIDTH` wide; the buttons under them stay out of it.
  */
 export function DpsRanking({ className }: { className?: string }) {
   const { report, players, player, setPlayer, hideNames, mode, scopeTargets, onOpenProfile } =
@@ -83,7 +99,7 @@ export function DpsRanking({ className }: { className?: string }) {
     if (!element || copy === 'busy') return;
     setCopy('busy');
     // Called in the press itself, so the clipboard still counts it as the user's gesture.
-    copyElementImage(element).then(
+    copyElementImage(element, { maxWidth: SHOT_WIDTH }).then(
       () => setCopy('copied'),
       (cause: unknown) => setCopy({ error: String(cause) || 'Error' }),
     );
@@ -100,7 +116,7 @@ export function DpsRanking({ className }: { className?: string }) {
           outer box takes that room back, keeping the captured box free of margins. */}
       <div className="-m-1.5">
         <div ref={shot} data-capture="dps-ranking" className="bg-surface p-1.5">
-          <ol className="m-0 flow-root list-none p-0">
+          <ol className={cn('m-0 list-none p-0', rankingGrid)}>
             {shown.map((p, index) => {
               const id = key(p.id);
               const row = rows.get(id);
@@ -111,8 +127,8 @@ export function DpsRanking({ className }: { className?: string }) {
               const dps = playerDps(p, report, mode);
               const up = uptime.shares.get(id) ?? null;
               return (
-                <li key={id} className="mb-0.5 block" data-meter-row>
-                  <div className="relative">
+                <li key={id} className={cn('mb-0.5', rankingRow)} data-meter-row>
+                  <div className={cn('relative', rankingRow)}>
                     {/* The row's button lies under its drawn row, so the profile link can follow
                     the name without sitting inside it: keyboard and screen readers use the
                     button, and a press anywhere on the drawn row chooses the same player. */}
@@ -128,7 +144,7 @@ export function DpsRanking({ className }: { className?: string }) {
                     />
                     {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- pointer shortcut for the button beneath */}
                     <div
-                      {...meterRowProps(true, row.color, chosen ? chosenRow : undefined)}
+                      {...meterRowProps(true, row.color, cn(rankingRow, chosen && chosenRow))}
                       data-state={chosen ? 'selected' : undefined}
                       onClick={choose}
                     >
@@ -161,7 +177,7 @@ export function DpsRanking({ className }: { className?: string }) {
                         detail={row.showsPower && <CombatPowerLine combatPower={row.combatPower} />}
                         aside={
                           <span
-                            className="mr-2.5 flex min-w-16 shrink-0 flex-col items-end"
+                            className="mr-2.5 flex flex-col items-end"
                             data-cell="uptime"
                             title={up === null ? t(($) => $.ranking.uptimeUnknown) : uptimeTitle}
                           >

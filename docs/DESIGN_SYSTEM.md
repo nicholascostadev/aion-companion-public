@@ -521,12 +521,16 @@ Reuse these rather than inventing a new frame.
   Logs, the DPS meter's ranking in their place (`DpsRanking`: the meter's own rows from
   `features/live/MeterRow.tsx`, bars scaled to damage against the leader's, DPS in the
   report's mode over the share, and a labelled `DPS uptime`, the share of the fight's
-  one-second bins with outgoing damage in the report's target scope; a row press chooses
+  one-second bins with outgoing damage in the report's target scope; the rows are subgrids
+  of one grid, so the uptime and DPS columns take the widest row's figures and line up
+  whatever each row reads; a row press chooses
   the player, lit with `bg-row-selected` and an accent stem; past a raid's twelve the rest
   fold behind a button; **Copy screenshot**, a ghost button at the right under the rows with
   its result in an `output` beside it, puts a PNG of the rows exactly as they show (privacy
   and fold included) on the clipboard: the capture is a margin-free, square box on the
-  panel's opaque `bg-surface` with a little room around the rows, never its buttons), the selected player's output
+  panel's opaque `bg-surface` with a little room around the rows, never its buttons; at
+  one image pixel per CSS pixel and at most 720 wide, a wider panel's rows laid out again at
+  that width in an inert offscreen copy beside them), the selected player's output
   over the whole fight (`PlayerSummary`, tagged `Whole fight`: a target or time window
   below never changes it, and what native did not observe is a dash), the key moments,
   the window's clock (`TimeRange compact`, one line) with boss hit activity under it, one
