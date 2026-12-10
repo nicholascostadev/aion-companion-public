@@ -27,6 +27,7 @@ import { BossActivity } from './BossActivity';
 import { BuffAnalysis } from './BuffAnalysis';
 import { BuffSidebar } from './BuffSidebar';
 import { useReport, type DetailKind } from './context';
+import { DpsRanking } from './DpsRanking';
 import { FightMoments } from './Moments';
 import { Figure, InlineSelect, Note, SkillArt, SubHeading, ViewStack, ViewTools } from './parts';
 import { PlayerSummary, PlayerTabs } from './PlayerTabs';
@@ -212,7 +213,7 @@ export function SkillsView() {
   return (
     <ViewStack className="gap-4">
       <div className="flex min-w-0 flex-col gap-3">
-        <PlayerTabs />
+        {ctx.ranking ? <DpsRanking /> : <PlayerTabs />}
         <PlayerSummary player={player} />
       </div>
       {/* The fight on its clock: its key moments, the window, then the player's activity on

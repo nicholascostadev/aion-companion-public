@@ -217,6 +217,7 @@ export function LogLibrary({
             native={native}
             scope={targetMode(settings)}
             dense
+            ranking
             initialTab={reportTab}
             onTabChange={setReportTab}
             onCopySummary={onCopySummary(activeId)}

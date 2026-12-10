@@ -3548,6 +3548,21 @@ declare module 'i18next' {
           readonly zoomIn: "Zoom in";
           readonly zoomOut: "Zoom out";
         };
+        readonly ranking: {
+          readonly copied: "Screenshot copied";
+          readonly copy: "Copy screenshot";
+          readonly copyFailed: "Could not copy the screenshot: {{error}}";
+          readonly copyStatus: "Screenshot copy";
+          readonly copyTitle: "Copy an image of these rows as they show, to paste in a chat or a post";
+          readonly label: "Players by damage";
+          readonly select: "Show the breakdown of {{name}}";
+          readonly showAll: "Show all {{total}} players";
+          readonly showFewer: "Show fewer players";
+          readonly uptime: "DPS uptime";
+          readonly uptimeFrom: "Measured from {{start}}, where the recorded detail begins.";
+          readonly uptimeTitle: "DPS uptime: approximate share of the fight’s one-second intervals in which this player dealt damage to the counted targets. Healing does not count.";
+          readonly uptimeUnknown: "DPS uptime cannot be measured: the recorded events do not hold this player’s damage.";
+        };
         readonly rotation: {
           readonly after: "+{{seconds}}s";
           readonly buffsNotObserved: "Buffs not observed";

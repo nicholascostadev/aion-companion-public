@@ -80,6 +80,11 @@ interface Props {
   scope?: TargetMode | null;
   /** Opens a character in the in-game profile window; omit outside the native app. */
   onOpenProfile?: OpenProfile | undefined;
+  /**
+   * Leads Combat details with the players ranked as the DPS meter ranks them, bars and DPS
+   * uptime included, in place of the player pebbles: for a saved fight read in Logs.
+   */
+  ranking?: boolean;
 }
 
 /**
@@ -351,6 +356,7 @@ export function ReportView({
   onTabChange,
   scope,
   onOpenProfile,
+  ranking = false,
 }: Props) {
   const { t } = useTranslation('reports');
   const fmt = useFormat();
@@ -445,6 +451,7 @@ export function ReportView({
     colorOf: (p) => rowColor(p, hideNames),
     // A profile link names its character, so hidden names offer none.
     onOpenProfile: hideNames ? undefined : onOpenProfile,
+    ranking,
   };
 
   const projection = useMemo(() => bossProjection(report), [report]);

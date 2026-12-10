@@ -6,6 +6,11 @@ import type { ShugoProfile } from '../../../lib/shugo';
 import { nativeReport, report } from '../fixtures';
 import { ReportView } from './ReportView';
 
+const { copyElementImage } = vi.hoisted(() => ({
+  copyElementImage: vi.fn<(element: HTMLElement) => Promise<void>>(),
+}));
+vi.mock('../../../lib/elementClipboard', () => ({ copyElementImage }));
+
 afterEach(() => {
   cleanup();
   // The skill metric choice is remembered on this computer.
@@ -259,5 +264,126 @@ describe('ReportView target scope', () => {
     const fight = report({ targets: [trash] });
     render(<ReportView report={fight} settings={SETTINGS_FALLBACK} native scope="boss" />);
     expect(scope()).toBe('All targets');
+  });
+});
+
+describe('DPS ranking of a saved fight', () => {
+  const ranking = () => screen.getByRole('region', { name: 'Players by damage' });
+  const rowOf = (name: string) =>
+    within(ranking()).getByText(name).closest<HTMLElement>('[data-meter-row]')!;
+  const cell = (row: HTMLElement, name: string) =>
+    row.querySelector<HTMLElement>(`[data-cell="${name}"]`);
+
+  it('leads Combat details with the meter rows, DPS uptime included, in place of the pebbles', () => {
+    const { container } = render(
+      <ReportView report={report()} settings={SETTINGS_FALLBACK} native dense ranking />,
+    );
+    expect(container.querySelector('[data-ui="player-tabs"]')).toBeNull();
+    const rows = ranking().querySelectorAll<HTMLElement>('[data-meter-row]');
+    // Ranked by damage, with your ME tag and the deaths the game reported beside the name.
+    expect([...rows].map((row) => cell(row, 'name')!.textContent)).toEqual(['Aria ME 1', 'Bryn']);
+    const aria = rowOf('Aria');
+    // Encounter DPS as the summary reports it, the share of the party's damage.
+    expect(cell(aria, 'dps')!.textContent).toBe('300');
+    expect(cell(aria, 'share')!.textContent).toBe('90.0%');
+    // Damage bins at 1, 2 and 6 s of 30 s; the label stays on the row.
+    expect(cell(aria, 'uptime')!.textContent).toBe('10%DPS uptime');
+    expect(cell(aria, 'uptime')!.title).toMatch(/one-second intervals.*Healing does not count/);
+    // Bars are scaled to damage against the leader's.
+    const bar = (row: HTMLElement) =>
+      parseFloat(row.querySelector<HTMLElement>('.meter-bar')!.style.scale);
+    expect(bar(aria)).toBe(1);
+    expect(bar(rowOf('Bryn'))).toBeCloseTo(1000 / 9000);
+    // Native counted Bryn's damage, but the events do not hold it: unknown, never 0 %.
+    expect(cell(rowOf('Bryn'), 'uptime')!.textContent).toBe('—DPS uptime');
+  });
+
+  it('chooses whose breakdown shows below', () => {
+    render(<ReportView report={report()} settings={SETTINGS_FALLBACK} native ranking />);
+    const button = (name: string) =>
+      within(ranking()).getByRole('button', { name: `Show the breakdown of ${name}` });
+    expect(button('Aria').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(rowOf('Bryn').querySelector<HTMLElement>('.meter-row')!);
+    expect(button('Bryn').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Bryn whole-fight output' })).toBeTruthy();
+  });
+
+  it('reads active DPS in the active mode', () => {
+    render(
+      <ReportView
+        report={report()}
+        settings={{ ...SETTINGS_FALLBACK, dps_mode: 'active' }}
+        native
+        ranking
+      />,
+    );
+    expect(cell(rowOf('Aria'), 'dps')!.textContent).toBe('450');
+  });
+
+  it('keeps hidden names, your class and every combat power private', () => {
+    render(
+      <ReportView
+        report={report()}
+        settings={{ ...SETTINGS_FALLBACK, hide_names: true }}
+        native
+        ranking
+      />,
+    );
+    const you = rowOf('You');
+    expect(cell(you, 'combat-power')).toBeNull();
+    expect(within(you).queryByText('ME')).toBeNull();
+    // Your emblem goes; the others keep theirs, as their hidden names already name it.
+    expect(you.querySelector('[data-art="class"]')).toBeNull();
+    const cleric = rowOf('Cleric 2');
+    expect(cleric.querySelector('[data-art="class"]')?.getAttribute('data-class')).toBe('Cleric');
+    expect(within(ranking()).queryByText('Aria')).toBeNull();
+  });
+
+  it('copies a screenshot of the rows as they show, leaving its buttons out', async () => {
+    let finish!: () => void;
+    copyElementImage.mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)));
+    render(
+      <ReportView
+        report={report()}
+        settings={{ ...SETTINGS_FALLBACK, hide_names: true }}
+        native
+        ranking
+      />,
+    );
+    const button = within(ranking()).getByRole('button', { name: 'Copy screenshot' });
+    fireEvent.click(button);
+    // The press itself starts the copy, for the clipboard to count it as the user's gesture.
+    expect(copyElementImage).toHaveBeenCalledTimes(1);
+    const shot = copyElementImage.mock.calls[0]![0];
+    // Every row that shows, under the report's privacy choice, and none of the buttons.
+    expect(shot.querySelectorAll('[data-meter-row]')).toHaveLength(2);
+    expect(within(shot).getByText('You')).toBeTruthy();
+    expect(within(shot).queryByText('Aria')).toBeNull();
+    expect(shot.contains(button)).toBe(false);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    finish();
+    const status = within(ranking()).getByRole('status', { name: 'Screenshot copy' });
+    await waitFor(() => expect(status.textContent).toBe('Screenshot copied'));
+    expect(button.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('says why a screenshot could not be copied', async () => {
+    copyElementImage.mockRejectedValueOnce(new Error('Image clipboard unavailable'));
+    render(<ReportView report={report()} settings={SETTINGS_FALLBACK} native ranking />);
+    fireEvent.click(within(ranking()).getByRole('button', { name: 'Copy screenshot' }));
+    const status = within(ranking()).getByRole('status', { name: 'Screenshot copy' });
+    await waitFor(() =>
+      expect(status.textContent).toBe(
+        'Could not copy the screenshot: Error: Image clipboard unavailable',
+      ),
+    );
+  });
+
+  it('is not shown where a report is read outside Logs', () => {
+    const { container } = render(
+      <ReportView report={report()} settings={SETTINGS_FALLBACK} native />,
+    );
+    expect(container.querySelector('[data-ui="dps-ranking"]')).toBeNull();
+    expect(container.querySelector('[data-ui="player-tabs"]')).not.toBeNull();
   });
 });

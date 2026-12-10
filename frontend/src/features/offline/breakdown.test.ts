@@ -7,6 +7,7 @@ import {
   carriedBuffs,
   DEFAULT_METRICS,
   DEFAULT_ORDER,
+  dpsUptime,
   hitHas,
   hitResults,
   METRIC_GROUPS,
@@ -266,6 +267,45 @@ describe('boss hit activity', () => {
     expect(bossActivity(report({ targets: [trash] }), [1], whole)).toBeNull();
     const dummy = report({ targets: [{ ...trash, dummy: true }] });
     expect(bossActivity(dummy, [1], whole)!.get('1')!.activeMs).toBe(3000);
+  });
+});
+
+describe('DPS uptime', () => {
+  it('counts one-second bins of the whole fight with outgoing damage, never healing', () => {
+    const fight = report({
+      events: [
+        ...nativeReport.events,
+        { at_ms: 14_000, kind: 'heal', source: 1, target: 2, skill: SNIPE, amount: 500 },
+        { at_ms: 16_000, kind: 'damage', source: 1, target: 50, skill: SNIPE, amount: 0 },
+        { at_ms: 18_000, kind: 'damage', source: 1, target: 1, skill: SNIPE, amount: 500 },
+      ],
+    });
+    const uptime = dpsUptime(fight, fight.players, null);
+    expect(uptime).toMatchObject({ from: 0, to: 30_000 });
+    // Aria hit at 1.1 s, 2.0 s, 2.3 s and 6.1 s: bins 1, 2 and 6 of 30.
+    expect(uptime.shares.get('1')).toBeCloseTo(0.1);
+    // Bryn's 1,000 damage is in native's totals but not in the events: unknown, never 0 %.
+    expect(uptime.shares.get('2')).toBeNull();
+  });
+
+  it('counts only the targets the report was scoped to', () => {
+    const fight = scopedFight();
+    // Bosses scope: the hits at 8.1 s and 12 s; every target adds the scout at 9 s.
+    expect(dpsUptime(fight, fight.players, scopedTargets(fight, 'boss')).shares.get('1')).toBe(
+      2000 / 30_000,
+    );
+    expect(dpsUptime(fight, fight.players, null).shares.get('1')).toBe(3000 / 30_000);
+  });
+
+  it('measures a truncated report from its retained events, and nothing when damage was not observed', () => {
+    const live = report({ events_truncated: true, event_window_start_ms: 5200 });
+    const uptime = dpsUptime(live, live.players, null);
+    expect(uptime.from).toBe(5200);
+    expect(uptime.shares.get('1')).toBe(1000 / (30_000 - 5200));
+    // Nothing retained for Bryn after the cut is a measured zero, not missing detail.
+    expect(uptime.shares.get('2')).toBe(0);
+    const blind = report({ coverage: { ...nativeReport.coverage, damage: false } });
+    expect(dpsUptime(blind, blind.players, null).shares.get('1')).toBeNull();
   });
 });
 

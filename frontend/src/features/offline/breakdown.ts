@@ -514,3 +514,61 @@ export function bossActivity(
   }
   return result;
 }
+
+/* ---------- DPS uptime ---------- */
+
+export interface DpsUptime {
+  /**
+   * The measured span: the whole fight, starting no earlier than the retained events, so
+   * time a truncated report holds no detail for is never read as idle.
+   */
+  from: number;
+  to: number;
+  /**
+   * Each player's share of the span with outgoing damage, by id text; null when it cannot
+   * be measured (an empty span, damage not observed, or damage native counted that the
+   * report's events do not hold).
+   */
+  shares: Map<string, number | null>;
+}
+
+/**
+ * How much of the whole fight each player spent dealing damage, in one pass over the
+ * report's events. The method matches boss hit activity's: the fight clock is cut into
+ * one-second bins, and a bin is active for a player when at least one of their recorded
+ * damage events (direct or periodic, above zero) landed in it on a target the report's
+ * scope counts (`scopedTargets`), as native's damage totals do. Healing never counts.
+ */
+export function dpsUptime(
+  report: CombatReport,
+  players: readonly Pick<ReportPlayer, 'id' | 'damage'>[],
+  scope: ReadonlySet<string> | null,
+): DpsUptime {
+  const from = detailStart(report);
+  const to = Math.max(from, report.duration_ms, report.events.at(-1)?.at_ms ?? 0);
+  const first = Math.floor(from / ACTIVITY_BIN_MS);
+  const last = Math.max(first, Math.ceil(to / ACTIVITY_BIN_MS) - 1);
+  const bins = new Map(players.map((p) => [key(p.id), new Set<number>()]));
+  for (const e of report.events) {
+    if (e.kind !== 'damage' || e.at_ms < from || e.at_ms > to || (e.amount ?? 0) <= 0) continue;
+    if (sameId(e.source, e.target) || !inTargetScope(e.target, scope)) continue;
+    bins.get(key(e.source))?.add(Math.min(last, Math.floor(e.at_ms / ACTIVITY_BIN_MS)));
+  }
+  const span = to - from;
+  const unobserved = report.coverage.damage === false;
+  const shares = new Map<string, number | null>();
+  for (const player of players) {
+    const active = bins.get(key(player.id))!;
+    // Native counted damage the whole-fight events do not hold: missing detail, not idling.
+    const missing = !active.size && player.damage > 0 && from === 0;
+    if (span <= 0 || unobserved || missing) {
+      shares.set(key(player.id), null);
+      continue;
+    }
+    let activeMs = 0;
+    for (const bin of active)
+      activeMs += Math.min(to, (bin + 1) * ACTIVITY_BIN_MS) - Math.max(from, bin * ACTIVITY_BIN_MS);
+    shares.set(key(player.id), activeMs / span);
+  }
+  return { from, to, shares };
+}
