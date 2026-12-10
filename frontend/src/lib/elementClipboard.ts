@@ -71,7 +71,39 @@ function collectFonts(
   });
 }
 
-async function renderPng(element: HTMLElement): Promise<Blob> {
+/**
+ * Lays a copy of `element` out at `width` CSS pixels for a narrower image. The copy sits
+ * beside the element, so it inherits what the element inherits (surface, fonts, language), in
+ * an inert, hidden-from-readers wrapper fixed far above and left of the page, where it neither
+ * shows, takes focus, nor adds to anything's scroll. The caller removes it.
+ */
+function stage(element: HTMLElement, width: number): { copy: HTMLElement; wrapper: HTMLElement } {
+  const wrapper = element.ownerDocument.createElement('div');
+  wrapper.setAttribute('inert', '');
+  wrapper.setAttribute('aria-hidden', 'true');
+  wrapper.setAttribute('data-screenshot-stage', '');
+  wrapper.style.cssText = `position:fixed;top:-100000px;left:-100000px;width:${width}px;pointer-events:none;`;
+  const copy = element.cloneNode(true) as HTMLElement;
+  // The copy must not answer for the element: no duplicate ids for labels or lookups to find.
+  for (const node of [copy, ...copy.querySelectorAll('[id]')]) node.removeAttribute('id');
+  copy.style.margin = '0';
+  wrapper.append(copy);
+  element.after(wrapper);
+  return { copy, wrapper };
+}
+
+async function renderPng(element: HTMLElement, maxWidth: number): Promise<Blob> {
+  // A wider element is drawn as it lays out at the cap, at full size rather than shrunk.
+  if (element.getBoundingClientRect().width <= maxWidth) return drawPng(element);
+  const { copy, wrapper } = stage(element, maxWidth);
+  try {
+    return await drawPng(copy);
+  } finally {
+    wrapper.remove();
+  }
+}
+
+async function drawPng(element: HTMLElement): Promise<Blob> {
   const doc = element.ownerDocument;
   const { width, height } = element.getBoundingClientRect();
   if (!width || !height) throw new Error('There is nothing to capture');
@@ -116,7 +148,8 @@ async function renderPng(element: HTMLElement): Promise<Blob> {
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await image.decode();
 
-  const scale = Math.min(2, 16_384 / Math.max(width, height));
+  // One image pixel per CSS pixel: a compact image whose text reads at the size it shows.
+  const scale = Math.min(1, 16_384 / Math.max(width, height));
   const canvas = doc.createElement('canvas');
   canvas.width = Math.ceil(width * scale);
   canvas.height = Math.ceil(height * scale);
@@ -131,14 +164,28 @@ async function renderPng(element: HTMLElement): Promise<Blob> {
   );
 }
 
-/** Starts the clipboard write during the click, while the PNG is still rendering. */
-export async function copyElementImage(element: HTMLElement): Promise<void> {
+export interface ElementImageOptions {
+  /**
+   * The widest the image may be, in CSS pixels (one image pixel each). An element wider than
+   * this is laid out again at this width for the image; a narrower one keeps its own width.
+   */
+  maxWidth?: number;
+}
+
+/**
+ * Puts a PNG of `element` on the clipboard. Starts the clipboard write during the click,
+ * while the PNG is still rendering.
+ */
+export async function copyElementImage(
+  element: HTMLElement,
+  { maxWidth = Number.POSITIVE_INFINITY }: ElementImageOptions = {},
+): Promise<void> {
   const clipboard = navigator.clipboard;
   if (!clipboard?.write || typeof ClipboardItem === 'undefined') {
     throw new Error('Image clipboard unavailable');
   }
 
-  const png = Promise.resolve().then(() => renderPng(element));
+  const png = Promise.resolve().then(() => renderPng(element, maxWidth));
   const item = new ClipboardItem({ 'image/png': png });
   await Promise.all([png, clipboard.write([item])]);
 }
