@@ -82,6 +82,16 @@ const reportWords = (t: Translate<'reports'>): PlayerWords => ({
 });
 
 /**
+ * A report's players as its rows show them (`playerRows`), in the report's own order: the
+ * names, classes, colours, profiles and combat power every view of the report agrees on.
+ */
+export const reportPlayerRows = (
+  report: Pick<ReportTotals, 'players'>,
+  hideNames: boolean,
+  t: Translate<'reports'>,
+) => playerRows({ kind: 'report', players: report.players, words: reportWords(t) }, hideNames);
+
+/**
  * Resolves entity and skill identifiers to the names native observed. Players are named as
  * their report rows show them (`playerRows`), hidden names included.
  */
@@ -95,10 +105,7 @@ export class Names {
   constructor(report: ReportTotals | null, { hideNames, t }: NameOptions) {
     this.t = t;
     if (!report) return;
-    const rows = playerRows(
-      { kind: 'report', players: report.players, words: reportWords(t) },
-      hideNames,
-    );
+    const rows = reportPlayerRows(report, hideNames, t);
     report.players.forEach((player, index) => {
       this.players.set(key(player.id), player);
       this.entities.set(key(player.id), rows[index]!.name);

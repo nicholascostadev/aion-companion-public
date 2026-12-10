@@ -52,6 +52,21 @@
     "partyShare": "Parcela do grupo",
     "partyShareTitle": "Parcela do dano do grupo ao longo da luta inteira"
   },
+  "ranking": {
+    "label": "Jogadores por dano",
+    "select": "Mostrar o detalhamento de {{name}}",
+    "uptime": "Tempo em DPS",
+    "uptimeTitle": "Tempo em DPS: parcela aproximada dos intervalos de um segundo da luta em que este jogador causou dano aos alvos contados. Cura não conta.",
+    "uptimeFrom": "Medido a partir de {{start}}, onde começa o detalhe registrado.",
+    "uptimeUnknown": "Não é possível medir o tempo em DPS: os eventos registrados não guardam o dano deste jogador.",
+    "showAll": "Mostrar todos os {{total}} jogadores",
+    "showFewer": "Mostrar menos jogadores",
+    "copy": "Copiar captura de tela",
+    "copyTitle": "Copiar uma imagem destas linhas como aparecem, para colar em um chat ou post",
+    "copyStatus": "Cópia da captura de tela",
+    "copied": "Captura de tela copiada",
+    "copyFailed": "Não foi possível copiar a captura de tela: {{error}}"
+  },
   "party": {
     "compare": "Comparar jogadores",
     "compareTitle": "Mostrar este detalhamento para todos os jogadores da luta",

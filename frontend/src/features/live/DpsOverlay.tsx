@@ -5,14 +5,13 @@ import { Chip } from '../../components/ui/Chip';
 import { ClassIcon, OdyleIcon, SkillIcon } from '../../components/ui/GameArt';
 import { Icon } from '../../components/ui/Icon';
 import { Menu, MenuTrigger } from '../../components/ui/Menu';
-import { fillStyle, useFill, useFlipReorder } from '../../components/ui/motion';
+import { useFlipReorder } from '../../components/ui/motion';
 import { OverlayCaption, overlayWindow, WindowButton } from '../../components/ui/Overlay';
 import { Pressable } from '../../components/ui/Pressable';
 import { cn } from '../../lib/cn';
 import { clock, UNKNOWN, type Formatters } from '../../i18n/formatters';
 import { useFormat, useTranslation, type Translate } from '../../i18n/provider';
 import { UNKNOWN_CLASS_COLOR } from '../../lib/classColors';
-import { powerText, rowChrome } from '../../lib/playerRow';
 import type { MeterAlert } from '../alerts/model';
 import { TrackerChips } from '../offline/trackers';
 import { kda } from '../pvp/model';
@@ -20,6 +19,14 @@ import { PvpOverlay } from '../pvp/PvpOverlay';
 import type { BossStatus } from './bossStatus';
 import { HistoryMenu } from './MeterHistory';
 import { dpsFigure } from './meterModel';
+import {
+  CombatPowerLine,
+  DeathsTag,
+  MeTag,
+  meterRowProps,
+  MeterRowCells,
+  type MeterRowFigure,
+} from './MeterRow';
 import { RANKING_ROWS, useMeterFit } from './meterFit';
 import type { IdleCharacter, Meter } from './meterState';
 import { AbyssViewSwitch, MeterViewSwitch } from './MeterViewSwitch';
@@ -59,10 +66,6 @@ interface Props {
   };
 }
 
-const figure = 'whitespace-nowrap figures';
-/** A small boxed tag beside a row's name (you, combat power). */
-const nameTag =
-  'inline-flex h-3.5 shrink-0 items-center gap-0.5 rounded-xs border px-1 text-4xs font-semibold leading-none figures';
 /** A compact strip under the caption: what the meter is showing besides the fight. */
 const strip = 'mx-1.5 mt-1 flex min-h-5.5 items-center gap-1.5 rounded-sm border px-1.5 text-3xs';
 const capsLabel = 'text-4xs font-semibold tracking-wide text-ink-3 uppercase';
@@ -84,27 +87,6 @@ function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
 /** A per-second figure in the interface language; unknown stays a dash. */
 const perSecondOf = (t: Translate<'live'>, fmt: Formatters) => (value: number | null) =>
   value === null ? UNKNOWN : t(($) => $.units.perSecond, { value: dpsFigure(fmt, value) });
-
-/**
- * A row's bar, in the row's class colour (`--mark`), deepening towards its leading edge and
- * stronger for the leader. It has no corners of its own: the row clips it to its rounded
- * corners. It spans the row and is scaled to `fraction` from the left, so it eases from the
- * value it shows to the next one, keeping its motion when the row moves (`useFill`).
- */
-function MeterBar({ fraction, lead }: { fraction: number; lead: boolean }) {
-  const bar = useFill<HTMLSpanElement>(fraction, 'scale');
-  return (
-    <span
-      ref={bar}
-      className={cn(
-        'meter-bar absolute inset-0 -z-10 origin-left',
-        lead ? 'bg-mark-fade-35' : 'bg-mark-fade-25',
-      )}
-      aria-hidden="true"
-      style={fillStyle('scale', fraction)}
-    />
-  );
-}
 
 /**
  * Who is playing, while the live meter waits for its first hit: the class emblem, the name
@@ -444,20 +426,15 @@ export function DpsOverlay({
   // Hidden names hide every profile link: each names a character.
   const openProfile = meter.profileLinks ? onOpenProfile : undefined;
   /**
-   * A two-line row: art, then the name with its tags over a detail line (combat power in
-   * the ranking); the headline figure (a player's DPS, a skill's damage) sits large at the
-   * right over the share. The bar grows behind it all, by damage.
+   * A two-line row (`MeterRowCells`, shared with a saved fight's ranking in Logs): the
+   * headline figure (a player's DPS, a skill's damage) sits large at the right over the
+   * share. The bar grows behind it all, by damage against the leader's.
    */
   const row = ({
     index,
     damage,
     share,
-    art,
-    name,
-    title,
-    tags,
-    detail,
-    figure: headline,
+    ...cells
   }: {
     index: number;
     damage: number;
@@ -467,51 +444,17 @@ export function DpsOverlay({
     title: string;
     tags?: ReactNode;
     detail?: ReactNode;
-    figure: { value: string; cell: 'dps' | 'damage'; title: string };
+    figure: MeterRowFigure;
   }) => (
-    <>
-      <MeterBar fraction={damage / top} lead={index === 0} />
-      <span className="meter-name flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="flex size-5.5 shrink-0 items-center justify-center">{art}</span>
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1 text-xs font-semibold" data-cell="name">
-            <span className="min-w-0 truncate" title={title}>
-              {name}
-            </span>
-            {tags}
-          </span>
-          {detail}
-        </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end">
-        <span
-          className={cn(figure, 'text-sm leading-4 font-bold text-ink')}
-          data-cell={headline.cell}
-          title={headline.title}
-        >
-          {headline.value}
-        </span>
-        <span className={cn(figure, 'text-3xs text-ink-3')} data-cell="share">
-          {fmt.pct(share, 1)}
-        </span>
-      </span>
-    </>
+    <MeterRowCells
+      fraction={damage / top}
+      lead={index === 0}
+      share={fmt.pct(share, 1)}
+      {...cells}
+    />
   );
-  // A row is filled in its class colour (a player's, or the chosen player's for their
-  // skills) with the player row's chrome, shared with the party room's members; the leader
-  // is told by its stronger bar. Rows that open something are Pressables and light up on hover.
-  const rowProps = (interactive: boolean, color: string) => {
-    const chrome = rowChrome(color);
-    return {
-      className: cn(
-        'meter-row relative isolate flex w-full overflow-hidden text-left font-normal text-ink',
-        chrome.className,
-        interactive &&
-          'cursor-pointer transition-[background-color] duration-150 hover:bg-accent-soft',
-      ),
-      style: chrome.style,
-    };
-  };
+  // Rows that open something are Pressables and light up on hover (`meterRowProps`).
+  const rowProps = meterRowProps;
 
   return (
     // Solid, not see-through: the game never shows behind the figures. Only the idle fade
@@ -982,23 +925,7 @@ export function DpsOverlay({
                           title: p.title,
                           tags: (
                             <>
-                              {p.meTag && (
-                                <>
-                                  {' '}
-                                  {/* Capitals (ME, EU), trimmed to cap height and baseline so the
-                                word sits in the middle of its box whatever the font's metrics. */}
-                                  <span
-                                    className={cn(
-                                      nameTag,
-                                      'justify-center border-accent-line text-accent',
-                                    )}
-                                  >
-                                    <span className="[text-box:trim-both_cap_alphabetic]">
-                                      {t(($) => $.names.meBadge)}
-                                    </span>
-                                  </span>
-                                </>
-                              )}
+                              {p.meTag && <MeTag />}
                               {/* Pulled into the name line's height, so a link never makes a row taller.
                             No region of its own: the row's region beneath already takes its
                             clicks, so a long roster never spends native's few regions on links. */}
@@ -1014,45 +941,11 @@ export function DpsOverlay({
                                 />
                               )}
                               {/* Only deaths the game reported; none observed shows no badge. */}
-                              {p.deaths !== null && p.deaths > 0 && (
-                                <>
-                                  {' '}
-                                  <span
-                                    className={cn(nameTag, 'border-danger-line text-danger')}
-                                    data-cell="deaths"
-                                    title={t(($) => $.overlay.deaths, {
-                                      value: fmt.integer.format(p.deaths),
-                                    })}
-                                  >
-                                    <Icon name="death" size={9} />
-                                    {fmt.integer.format(p.deaths)}
-                                  </span>
-                                </>
-                              )}
+                              <DeathsTag deaths={p.deaths} />
                             </>
                           ),
                           // Hidden names also hide every combat power, which could identify a player.
-                          // Every row has a power line; one never observed says so, never shows GS.
-                          detail: p.showsPower && (
-                            <span
-                              className={cn(
-                                figure,
-                                'text-3xs font-semibold',
-                                p.combatPower === null ? 'text-ink-3' : 'text-ink-2',
-                              )}
-                              data-cell="combat-power"
-                              title={
-                                p.combatPower === null
-                                  ? t(($) => $.overlay.combatPowerUnknown)
-                                  : t(($) => $.overlay.combatPower)
-                              }
-                            >
-                              {powerText(p.combatPower, 'compact', fmt)}{' '}
-                              <span className="text-4xs text-ink-3">
-                                {t(($) => $.overlay.combatPowerUnit)}
-                              </span>
-                            </span>
-                          ),
+                          detail: p.showsPower && <CombatPowerLine combatPower={p.combatPower} />,
                           figure: {
                             value: dpsFigure(fmt, p.dps),
                             cell: 'dps',

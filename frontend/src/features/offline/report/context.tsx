@@ -110,6 +110,11 @@ export interface ReportCtx {
   colorOf: (player: Pick<ReportPlayer, 'class' | 'local'>) => string;
   /** Opens a character in the in-game profile window; undefined (no links) while names are hidden. */
   onOpenProfile?: OpenProfile | undefined;
+  /**
+   * Combat details lead with the players ranked as the DPS meter ranks them (`DpsRanking`)
+   * instead of the player pebbles: a saved fight opened in Logs.
+   */
+  ranking?: boolean | undefined;
 }
 
 const Context = createContext<ReportCtx | null>(null);

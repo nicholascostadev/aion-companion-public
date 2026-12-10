@@ -517,7 +517,16 @@ Reuse these rather than inventing a new frame.
   deaths as marks. A fight with neither shows no line.
 - **Skills are rows, never a wide table.** Combat details (`SkillsView`) read top to bottom:
   the players as pebbles ranked by damage with their share of the party (`PlayerTabs`; a
-  hidden local player has no emblem and a neutral swatch), the selected player's output
+  hidden local player has no emblem and a neutral swatch) or, for a saved fight read in
+  Logs, the DPS meter's ranking in their place (`DpsRanking`: the meter's own rows from
+  `features/live/MeterRow.tsx`, bars scaled to damage against the leader's, DPS in the
+  report's mode over the share, and a labelled `DPS uptime`, the share of the fight's
+  one-second bins with outgoing damage in the report's target scope; a row press chooses
+  the player, lit with `bg-row-selected` and an accent stem; past a raid's twelve the rest
+  fold behind a button; **Copy screenshot**, a ghost button at the right under the rows with
+  its result in an `output` beside it, puts a PNG of the rows exactly as they show (privacy
+  and fold included) on the clipboard: the capture is a margin-free, square box on the
+  panel's opaque `bg-surface` with a little room around the rows, never its buttons), the selected player's output
   over the whole fight (`PlayerSummary`, tagged `Whole fight`: a target or time window
   below never changes it, and what native did not observe is a dash), the key moments,
   the window's clock (`TimeRange compact`, one line) with boss hit activity under it, one
@@ -786,7 +795,8 @@ glance from a distance over decoration.
   drawn like meter rows with a full bar and no edge: `rounded-sm`, filled with their class
   colour (`bg-mark-fade-25` over `bg-row-hover`), the solid 22 px class emblem, the name with the leader crown over class, GS and level, Combat Power
   where the DPS sits, then the ready mark. Meter rows and room members draw `rowChrome` from
-  `lib/playerRow`; change their height or padding there. Open slots are dashed outlines of the same height. A
+  `lib/playerRow`; change their height or padding there. The meter's row cells, bar and tags
+  live in `features/live/MeterRow.tsx`, shared with the Logs ranking. Open slots are dashed outlines of the same height. A
   raid takes two columns of six once the meter is 34rem wide and scrolls otherwise. A group of
   ten splits into two party sections of five (a quiet caps `Party 1` over a hairline with its
   `4/5`, the leader first, then slot order) only when native reports a member's party
